@@ -16,12 +16,19 @@ from codeflow_server.storage.retention import RetentionPolicy
 from codeflow_server.storage.runs import RunStore, default_codeflow_home
 from codeflow_server.workspaces import WorkspaceRegistry
 
+# Installed wheel: the built UI ships inside the package.
+_PACKAGED_WEB_DIST = Path(__file__).resolve().parent / "web"
 # Repo checkout layout: python/codeflow_server/app.py -> apps/web/dist
-_DEFAULT_WEB_DIST = Path(__file__).resolve().parents[2] / "apps" / "web" / "dist"
+_CHECKOUT_WEB_DIST = Path(__file__).resolve().parents[2] / "apps" / "web" / "dist"
 
 
 def web_dist_dir() -> Path:
-    return Path(os.environ.get("CODEFLOW_WEB_DIST", _DEFAULT_WEB_DIST))
+    override = os.environ.get("CODEFLOW_WEB_DIST")
+    if override:
+        return Path(override)
+    if (_PACKAGED_WEB_DIST / "index.html").is_file():
+        return _PACKAGED_WEB_DIST
+    return _CHECKOUT_WEB_DIST
 
 
 def create_app(
@@ -35,6 +42,7 @@ def create_app(
     app.state.workspaces = registry or WorkspaceRegistry()
     app.state.symbol_indexes = IndexCache()
     app.state.test_listings = {}
+    app.state.ready_interpreters = set()
     app.state.runs = RunService(
         RunStore((data_dir or default_codeflow_home()) / "runs"),
         default_timeout_s=run_timeout_s,

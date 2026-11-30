@@ -3,7 +3,7 @@ from fastapi.responses import FileResponse
 from pydantic import Field
 
 from codeflow_agent.contracts.models import Contract
-from codeflow_server.api.workspaces import trusted_workspace
+from codeflow_server.api.workspaces import ready_interpreter, trusted_workspace
 from codeflow_server.services.runs import RunAlreadyFinished, RunService, RunStillActive
 from codeflow_server.storage.retention import RetentionPolicy
 from codeflow_server.storage.runs import RunNotFound, RunRecord
@@ -25,6 +25,7 @@ def _service(request: Request) -> RunService:
 def start_run(body: StartRunRequest, request: Request) -> RunRecord:
     """Record one test in the background; poll ``GET /runs/{id}`` for its state."""
     workspace = trusted_workspace(body.workspace_id, request)
+    ready_interpreter(workspace, request)
     try:
         return _service(request).start(workspace, body.test_id, body.timeout_seconds)
     except ValueError as exc:
