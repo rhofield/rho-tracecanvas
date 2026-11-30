@@ -3,7 +3,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from codeflow_agent.contracts.models import Symbol
+from codeflow_agent.contracts.models import Contract, Symbol
 from codeflow_server.analysis.scanner import scan_workspace
 from codeflow_server.analysis.symbols import SymbolIndex
 from codeflow_server.workspaces import (
@@ -100,4 +100,41 @@ def list_symbols(workspace_id: str, request: Request) -> SymbolListing:
     return SymbolListing(
         symbols=list(index.symbols()),
         failures=[ParseFailureEntry(**vars(f)) for f in index.failures],
+    )
+
+
+class SymbolReference(Contract):
+    symbol: Symbol
+    file_path: str
+    line: int
+
+
+class SymbolNavigation(Contract):
+    symbol: Symbol
+    callers: list[SymbolReference]
+    callees: list[SymbolReference]
+
+
+@router.get("/{workspace_id}/navigation")
+def navigate_symbol(
+    workspace_id: str, request: Request, symbol: str = Query(...)
+) -> SymbolNavigation:
+    """Statically resolved callers of, and calls made by, one symbol."""
+    index = _symbol_index(workspace_id, request)
+    target = index.get(symbol)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Symbol not found in the current source")
+
+    def refs(references, end):  # type: ignore[no-untyped-def]
+        out = []
+        for ref in references:
+            other = index.get(getattr(ref, end))
+            if other is not None:
+                out.append(SymbolReference(symbol=other, file_path=ref.file_path, line=ref.line))
+        return out
+
+    return SymbolNavigation(
+        symbol=target,
+        callers=refs(index.callers_of(symbol), "caller_id"),
+        callees=refs(index.callees_of(symbol), "callee_id"),
     )

@@ -1,11 +1,13 @@
 import type { Symbol as CodeSymbol } from "@codeflow/contracts";
 import { useStaticIndex } from "../api/symbols";
+import { useSymbolNavigation } from "../stores/symbolNavigation";
 
 interface Props { workspaceId?: string; symbol?: CodeSymbol; }
 
 /** Signature, docstring and location of the recorded function, from the current source. */
 export function DefinitionView({ workspaceId, symbol }: Props) {
   const query = useStaticIndex(workspaceId);
+  const openSymbol = useSymbolNavigation(s => s.open);
   if (!symbol) return <p className="text-zinc-500">No definition was recorded.</p>;
   if (!workspaceId) return <p className="text-zinc-500">Open the workspace to see its definition.</p>;
   if (query.isPending) return <p role="status" className="text-zinc-500">Indexing source…</p>;
@@ -24,5 +26,8 @@ export function DefinitionView({ workspaceId, symbol }: Props) {
     {match.status === "moved" && <p role="note" className="text-xs text-amber-400">
       Moved since recording (was lines {symbol.startLine}–{symbol.endLine}).
     </p>}
+    <button type="button" className="self-start text-xs text-blue-300 hover:underline" onClick={() => openSymbol(match.symbol.id)}>
+      Show callers and calls
+    </button>
   </div>;
 }

@@ -21,3 +21,24 @@ export function useStaticIndex(workspaceId: string | undefined) {
     retry: false,
   });
 }
+
+export interface SymbolReference { symbol: CodeSymbol; filePath: string; line: number; }
+export interface SymbolNavigation { symbol: CodeSymbol; callers: SymbolReference[]; callees: SymbolReference[]; }
+
+export async function fetchNavigation(workspaceId: string, symbolId: string): Promise<SymbolNavigation> {
+  const response = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/navigation?symbol=${encodeURIComponent(symbolId)}`);
+  if (response.status === 404) throw new Error("This symbol is not defined in the current source.");
+  if (!response.ok) throw new Error(`Failed to load references (${response.status}).`);
+  return response.json();
+}
+
+/** Statically resolved callers and callees of one symbol. */
+export function useSymbolNavigation(workspaceId: string | undefined, symbolId: string | undefined) {
+  return useQuery({
+    queryKey: ["navigation", workspaceId, symbolId],
+    queryFn: () => fetchNavigation(workspaceId!, symbolId!),
+    enabled: Boolean(workspaceId && symbolId),
+    staleTime: 30_000,
+    retry: false,
+  });
+}

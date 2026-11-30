@@ -103,3 +103,21 @@ def test_lists_workspace_symbols_and_refreshes_on_change(
 
     (repo / "mod.py").write_text("def first():\n    pass\n\n\ndef second():\n    pass\n")
     assert "second" in {s["qualifiedName"] for s in client.get(url).json()["symbols"]}
+
+
+def test_navigates_symbol_callers_and_callees(client: TestClient, tmp_path: Path) -> None:
+    repo = tmp_path / "nav_repo"
+    repo.mkdir()
+    (repo / "m.py").write_text("def a():\n    b()\n\n\ndef b():\n    pass\n")
+    workspace = client.post("/api/workspaces", json={"path": str(repo)}).json()
+    url = f"/api/workspaces/{workspace['id']}/navigation"
+
+    nav = client.get(url, params={"symbol": "py:m.py::b"}).json()
+    assert nav["symbol"]["qualifiedName"] == "b"
+    assert [(c["symbol"]["name"], c["filePath"], c["line"]) for c in nav["callers"]] == [
+        ("a", "m.py", 2)
+    ]
+    assert nav["callees"] == []
+    callees = client.get(url, params={"symbol": "py:m.py::a"}).json()["callees"]
+    assert [c["symbol"]["name"] for c in callees] == ["b"]
+    assert client.get(url, params={"symbol": "py:m.py::zzz"}).status_code == 404
