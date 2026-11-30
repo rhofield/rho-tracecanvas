@@ -10,7 +10,9 @@ from fastapi.staticfiles import StaticFiles
 
 from codeflow_server import __version__
 from codeflow_server.analysis.cache import IndexCache
-from codeflow_server.api import workspaces
+from codeflow_server.api import runs, workspaces
+from codeflow_server.services.runs import RunService
+from codeflow_server.storage.runs import RunStore, default_codeflow_home
 from codeflow_server.workspaces import WorkspaceRegistry
 
 # Repo checkout layout: python/codeflow_server/app.py -> apps/web/dist
@@ -21,17 +23,23 @@ def web_dist_dir() -> Path:
     return Path(os.environ.get("CODEFLOW_WEB_DIST", _DEFAULT_WEB_DIST))
 
 
-def create_app(registry: WorkspaceRegistry | None = None, web_dist: Path | None = None) -> FastAPI:
+def create_app(
+    registry: WorkspaceRegistry | None = None,
+    web_dist: Path | None = None,
+    data_dir: Path | None = None,
+) -> FastAPI:
     app = FastAPI(title="Codeflow", version=__version__)
     app.state.workspaces = registry or WorkspaceRegistry()
     app.state.symbol_indexes = IndexCache()
     app.state.test_listings = {}
+    app.state.runs = RunService(RunStore((data_dir or default_codeflow_home()) / "runs"))
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "version": __version__}
 
     app.include_router(workspaces.router, prefix="/api")
+    app.include_router(runs.router, prefix="/api")
 
     dist = web_dist or web_dist_dir()
     if (dist / "index.html").is_file():

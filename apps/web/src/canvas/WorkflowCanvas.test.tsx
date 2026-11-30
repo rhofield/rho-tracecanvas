@@ -80,7 +80,7 @@ it("waits for ELK and places sibling branches on separate rows", async () => {
 });
 it("imports a recording and retains it when a replacement is invalid", async () => {
   render(<RecordingCanvas />);
-  expect(screen.getByText(/Record a test/)).toBeTruthy();
+  expect(screen.getByText(/record it to see its workflow/)).toBeTruthy();
   const input = screen.getByLabelText(/Import recording/);
   fireEvent.change(input, { target: { files: [{ text: async () => lines.map(line => JSON.stringify(line)).join("\n") }] } });
   expect(await screen.findByText("validate")).toBeTruthy();

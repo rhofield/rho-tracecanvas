@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useTrustWorkspace, type Workspace } from "../api/workspaces";
 import { useRefreshTests, useTests } from "../api/tests";
 import { useTestSelection } from "../stores/tests";
+import { isActive, useRuns, useStartRun } from "../api/runs";
+import { useRunView } from "../stores/runs";
 import { groupByFile, searchTests, testLabel } from "./testSearch";
 
 function TrustPrompt({ workspace }: { workspace: Workspace }) {
@@ -11,6 +13,20 @@ function TrustPrompt({ workspace }: { workspace: Workspace }) {
     <button type="button" disabled={trust.isPending} onClick={() => trust.mutate(workspace.id)}
       className="self-start rounded bg-amber-700 px-2 py-1 text-zinc-50 hover:bg-amber-600">Trust and find tests</button>
     {trust.isError && <p role="alert" className="text-red-400">{trust.error.message}</p>}
+  </div>;
+}
+
+function RecordButton({ workspaceId, testId }: { workspaceId: string; testId: string }) {
+  const start = useStartRun();
+  const awaitRun = useRunView(s => s.awaitRun);
+  const active = useRuns(workspaceId).data?.find(isActive);
+  return <div className="flex flex-col gap-1 ">
+    <button type="button" disabled={start.isPending || Boolean(active)}
+      onClick={() => start.mutate({ workspaceId, testId }, { onSuccess: run => awaitRun(run.id) })}
+      className="rounded bg-blue-700 px-2 py-1 text-xs text-zinc-50 hover:bg-blue-600 disabled:bg-zinc-700">
+      {active ? `Recording ${active.testId.split("::").at(-1)}…` : "Record selected test"}
+    </button>
+    {start.isError && <p role="alert" className="text-xs text-red-400">{start.error.message}</p>}
   </div>;
 }
 
@@ -34,6 +50,7 @@ export function TestExplorer({ workspace }: { workspace: Workspace }) {
     {tests.isFetching && <p role="status" className="text-xs text-zinc-500">Collecting tests…</p>}
     {tests.isError && <pre role="alert" className="max-h-48 overflow-auto whitespace-pre-wrap text-[11px] text-red-400">{tests.error.message}</pre>}
     {tests.data && <p className="text-[11px] text-zinc-500">{matches.length === tests.data.length ? `${tests.data.length} tests` : `${matches.length} of ${tests.data.length} tests`}</p>}
+    {selectedTestId && tests.data?.some(t => t.nodeId === selectedTestId) && <RecordButton workspaceId={workspace.id} testId={selectedTestId} />}
     {tests.data && tests.data.length === 0 && <p className="text-xs text-zinc-500">pytest found no tests.</p>}
     <ul aria-label="Tests" className="flex flex-col gap-2">
       {groupByFile(matches).map(([file, group]) => <li key={file}>
