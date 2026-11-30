@@ -77,10 +77,14 @@ def test_rejects_option_like_test_ids(client: TestClient) -> None:
 def test_history_survives_restart_and_interrupted_runs_are_cancelled(tmp_path: Path) -> None:
     store = RunStore(tmp_path / "data" / "runs")
     store.save(
-        RunRecord(id="run-old", workspace_id="w", test_id="t", state="running", created_at=1)
+        RunRecord(
+            id="run-old", workspace_id="w", test_id="t", state="running", created_at=time.time() - 9
+        )
     )
     store.save(
-        RunRecord(id="run-done", workspace_id="w", test_id="t", state="passed", created_at=2)
+        RunRecord(
+            id="run-done", workspace_id="w", test_id="t", state="passed", created_at=time.time()
+        )
     )
     client = TestClient(create_app(web_dist=tmp_path / "no-dist", data_dir=tmp_path / "data"))
     runs = client.get("/api/runs").json()
