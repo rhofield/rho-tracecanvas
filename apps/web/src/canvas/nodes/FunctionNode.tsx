@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Handle, Position, type Node } from "@xyflow/react";
 import type { WorkflowNode } from "../graph/projection";
 import type { NodeReplayState } from "../../replay/mapping";
@@ -27,7 +29,29 @@ export function FunctionNode({ data, selected }: { data: FunctionFlowNode["data"
   const docs = useSymbolDocs(node.symbolId);
   const summary = docSummary(docs?.docstring);
   const docsId = `docs-${node.id}`;
-  return <div className={classes.join(" ")} aria-current={data.current ? "step" : undefined} aria-describedby={docs ? docsId : undefined}>
+  // The visible card is portalled to the page so canvas zoom, clipping and the minimap never hide it.
+  const [anchor, setAnchor] = useState<DOMRect>();
+  const ref = useRef<HTMLDivElement>(null);
+  // React Flow focuses its node wrapper, not this element: follow keyboard focus there too.
+  useEffect(() => {
+    const wrapper = ref.current?.closest<HTMLElement>(".react-flow__node");
+    if (!docs || !wrapper) return;
+    const show = () => { if (wrapper.matches(":focus-visible")) setAnchor(ref.current!.getBoundingClientRect()); };
+    const hide = () => setAnchor(undefined);
+    wrapper.addEventListener("focus", show);
+    wrapper.addEventListener("blur", hide);
+    return () => { wrapper.removeEventListener("focus", show); wrapper.removeEventListener("blur", hide); };
+  }, [docs]);
+  const card = docs && <>
+    {docs.signature && <code className="function-node__signature">{docs.signature}</code>}
+    {docs.status === "missing"
+      ? <p>No longer defined in the current source.</p>
+      : <p className={summary ? undefined : "function-node__muted"}>{summary ?? "No docstring."}</p>}
+    <p className="function-node__muted">{docs.location}{docs.status === "moved" ? " · moved since recording" : ""}</p>
+  </>;
+  return <div ref={ref} className={classes.join(" ")} aria-current={data.current ? "step" : undefined} aria-describedby={docs ? docsId : undefined}
+    onMouseEnter={docs ? event => setAnchor(event.currentTarget.getBoundingClientRect()) : undefined}
+    onMouseLeave={() => setAnchor(undefined)}>
     <Handle id="execution-in" type="target" position={Position.Left} isConnectable={false} />
     <div className="function-node__heading">
       <span className="function-node__icon" aria-hidden="true">ƒ</span>
@@ -39,13 +63,17 @@ export function FunctionNode({ data, selected }: { data: FunctionFlowNode["data"
       <span>{replay && node.count > 1 ? `${replay.reached}/` : ""}{node.count} {node.count === 1 ? "call" : "calls"}</span>
     </div>
     {node.hasChildren && <span className="function-node__nested" title="Double-click to explore nested calls">Nested calls <span aria-hidden="true">↳</span></span>}
-    {docs && <div id={docsId} role="tooltip" className="function-node__docs">
-      {docs.signature && <code className="function-node__signature">{docs.signature}</code>}
-      {docs.status === "missing"
-        ? <p>No longer defined in the current source.</p>
-        : <p className={summary ? undefined : "function-node__muted"}>{summary ?? "No docstring."}</p>}
-      <p className="function-node__muted">{docs.location}{docs.status === "moved" ? " · moved since recording" : ""}</p>
-    </div>}
+    {docs && <div id={docsId} role="tooltip" className="function-node__description">{card}</div>}
+    {anchor && card && createPortal(<div aria-hidden="true" className="function-node__docs" style={cardPosition(anchor)}>{card}</div>, document.body)}
     <Handle id="execution-out" type="source" position={Position.Right} isConnectable={false} />
   </div>;
+}
+
+const CARD_WIDTH = 320;
+
+/** Below the node, kept inside the window horizontally; above it when there is no room below. */
+export function cardPosition(rect: DOMRect, viewport = { width: window.innerWidth, height: window.innerHeight }): React.CSSProperties {
+  const left = Math.max(8, Math.min(rect.left, viewport.width - CARD_WIDTH - 8));
+  const below = viewport.height - rect.bottom > 160;
+  return below ? { left, top: rect.bottom + 8 } : { left, bottom: viewport.height - rect.top + 8 };
 }
