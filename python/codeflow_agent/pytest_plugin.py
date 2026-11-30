@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 COLLECT_FORMAT_VERSION = 1
+RESULT_FORMAT_VERSION = 1
+RESULT_FILE = "result.json"
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -22,6 +25,58 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         help="Write collected test items as JSON to PATH (used with --collect-only).",
     )
+    group.addoption(
+        "--codeflow-record",
+        action="store_true",
+        default=False,
+        help="Record the selected test's execution.",
+    )
+    group.addoption(
+        "--codeflow-output",
+        metavar="DIR",
+        default=None,
+        help="Directory for recording output (required with --codeflow-record).",
+    )
+
+
+class _ResultCollector:
+    """Writes the pytest outcome of each phase to ``result.json``.
+
+    The test outcome is kept separately from individual invocation outcomes: a
+    test that expects an exception (``pytest.raises``) still passes.
+    """
+
+    def __init__(self, output_dir: Path) -> None:
+        self.output_dir = output_dir
+        self.tests: dict[str, dict[str, Any]] = {}
+
+    @pytest.hookimpl(trylast=True)
+    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        entry = self.tests.setdefault(report.nodeid, {"nodeId": report.nodeid, "phases": {}})
+        phase: dict[str, Any] = {"outcome": report.outcome, "durationS": report.duration}
+        if report.failed and report.longrepr is not None:
+            phase["longrepr"] = str(report.longrepr)
+        if hasattr(report, "wasxfail"):
+            phase["xfail"] = True
+        entry["phases"][report.when] = phase
+
+    def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
+        payload = {
+            "version": RESULT_FORMAT_VERSION,
+            "exitStatus": int(exitstatus),
+            "tests": list(self.tests.values()),
+        }
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        (self.output_dir / RESULT_FILE).write_text(json.dumps(payload), encoding="utf-8")
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    if not config.getoption("codeflow_record"):
+        return
+    output = config.getoption("codeflow_output")
+    if not output:
+        raise pytest.UsageError("--codeflow-record requires --codeflow-output=DIR")
+    config.pluginmanager.register(_ResultCollector(Path(output)), "codeflow-results")
 
 
 def pytest_collection_finish(session: pytest.Session) -> None:
