@@ -1,6 +1,6 @@
 """Codeflow command-line interface.
 
-codeflow open [PATH] [--host HOST] [--port PORT] [--no-browser]
+codeflow open [PATH] [--trust] [--host HOST] [--port PORT] [--no-browser]
 """
 
 from __future__ import annotations
@@ -26,18 +26,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     open_cmd = sub.add_parser("open", help="Open a repository in the Codeflow UI.")
     open_cmd.add_argument("path", nargs="?", default=".", help="Repository folder (default: .)")
+    open_cmd.add_argument(
+        "--trust", action="store_true", help="Trust the folder: allow running its tests."
+    )
     open_cmd.add_argument("--host", default=DEFAULT_HOST)
     open_cmd.add_argument("--port", type=int, default=DEFAULT_PORT)
     open_cmd.add_argument("--no-browser", action="store_true", help="Do not open a browser.")
     return parser
 
 
-def run_open(path: str, host: str, port: int, open_browser: bool) -> int:
+def run_open(path: str, host: str, port: int, open_browser: bool, trust: bool = False) -> int:
     import uvicorn
 
     registry = WorkspaceRegistry()
     try:
-        workspace = registry.open(path)
+        workspace = registry.open(path, trusted=trust)
     except NotADirectoryError as exc:
         print(f"codeflow: {exc}", file=sys.stderr)
         return 2
@@ -58,7 +61,7 @@ def run_open(path: str, host: str, port: int, open_browser: bool) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "open":
-        return run_open(args.path, args.host, args.port, not args.no_browser)
+        return run_open(args.path, args.host, args.port, not args.no_browser, args.trust)
     return 1  # unreachable: argparse enforces a command
 
 
