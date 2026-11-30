@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from codeflow_server import __version__
 from codeflow_server.analysis.cache import IndexCache
 from codeflow_server.api import runs, workspaces
+from codeflow_server.security import SessionSecurity, install
 from codeflow_server.services.runs import DEFAULT_TIMEOUT_S, RunService
 from codeflow_server.storage.retention import RetentionPolicy
 from codeflow_server.storage.runs import RunStore, default_codeflow_home
@@ -37,8 +38,12 @@ def create_app(
     data_dir: Path | None = None,
     run_timeout_s: float = DEFAULT_TIMEOUT_S,
     retention: RetentionPolicy | None = None,
+    security: SessionSecurity | None = None,
 ) -> FastAPI:
+    """Build the app. ``security`` must be set whenever it is served on a real socket."""
     app = FastAPI(title="Codeflow", version=__version__)
+    if security is not None:
+        install(app, security)
     app.state.workspaces = registry or WorkspaceRegistry()
     app.state.symbol_indexes = IndexCache()
     app.state.test_listings = {}
