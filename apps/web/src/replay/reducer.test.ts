@@ -149,3 +149,29 @@ it("accepts only supported speeds and keeps the cursor", () => {
   expect(replayReducer(state, { type: "setSpeed", speed: 3 })).toBe(state);
   expect(replayReducer(state, { type: "setSpeed", speed: 1 })).toBe(state);
 });
+
+describe("reverse stepping", () => {
+  const at = (cursor: number, type: ReplayAction["type"]) => replayReducer(createReplayState("run", timeline(), cursor), { type } as ReplayAction);
+
+  it("steps back one event and stops at the start", () => {
+    expect(at(4, "stepBackward").cursor).toBe(3);
+    expect(at(0, "stepBackward").cursor).toBe(0);
+  });
+
+  it("steps back over a finished call, including one that unwound", () => {
+    expect(at(3, "stepBackOver").cursor).toBe(1);
+    expect(at(6, "stepBackOver").cursor).toBe(3);
+    expect(at(5, "stepBackOver").cursor).toBe(4);
+  });
+
+  it("steps back out to before the current call", () => {
+    expect(at(5, "stepBackOut").cursor).toBe(3);
+    expect(at(3, "stepBackOut").cursor).toBe(0);
+    expect(at(0, "stepBackOut").cursor).toBe(0);
+  });
+
+  it("reverse steps are exact inverses of forward state", () => {
+    const back = at(6, "stepBackOver");
+    expect(back.execution).toEqual(snapshotAt(back.timeline, 3));
+  });
+});
