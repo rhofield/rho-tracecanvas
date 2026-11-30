@@ -27,6 +27,8 @@ it("adapts projected nodes and next edges and prevents graph editing", async () 
   expect(props.nodes.map((node: { id: string }) => node.id)).toEqual(graph.nodes.map(node => node.id));
   expect(props.edges[0]).toMatchObject({ source: graph.edges[0].source, target: graph.edges[0].target, label: "next", type: "execution-order", sourceHandle: "execution-out", targetHandle: "execution-in" });
   expect(props).toMatchObject({ nodesDraggable: false, nodesConnectable: false, edgesReconnectable: false, deleteKeyCode: null });
+  expect(props).toMatchObject({ panOnDrag: true, panOnScroll: false, zoomOnScroll: true, zoomOnPinch: true, zoomOnDoubleClick: false });
+  expect(props.children).toBeTruthy();
   props.onNodeClick({}, props.nodes[0]);
   expect(click).toHaveBeenCalledWith(graph.nodes[0]);
   expect(props.nodes[1].position.x).toBeGreaterThan(props.nodes[0].position.x + 240);
