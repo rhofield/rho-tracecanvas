@@ -3,6 +3,7 @@ import { ReactFlow, Position, MarkerType } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ExecutionOrderEdge, type ExecutionFlowEdge } from "./edges/ExecutionOrderEdge";
 import { FunctionNode, type FunctionFlowNode } from "./nodes/FunctionNode";
+import { ViewportTools } from "./ViewportTools";
 import type { WorkflowGraph, WorkflowNode } from "./graph/projection";
 import { layoutWorkflow, WORKFLOW_NODE_WIDTH, WORKFLOW_NODE_HEIGHT, type WorkflowPositions } from "./layout/elk";
 
@@ -48,6 +49,7 @@ export function WorkflowCanvas({ graph, onNodeClick, onNodeDoubleClick }: Workfl
   return <div className="h-full min-h-80 w-full" aria-label="Execution workflow">
     <ReactFlow key={graph.rootInvocationId} nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView
       nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
+      panOnDrag panOnScroll={false} zoomOnScroll zoomOnPinch zoomOnDoubleClick={false}
       onNodesChange={changes => setSelection(previous => ({
         scope: graph.rootInvocationId,
         nodes: selectedIds(previous.scope === graph.rootInvocationId ? previous.nodes : new Set(), changes),
@@ -59,7 +61,9 @@ export function WorkflowCanvas({ graph, onNodeClick, onNodeDoubleClick }: Workfl
         edges: selectedIds(previous.scope === graph.rootInvocationId ? previous.edges : new Set(), changes),
       }))}
       deleteKeyCode={null} onNodeClick={(_, node) => onNodeClick?.(node.data.workflow as WorkflowNode)}
-      onNodeDoubleClick={(_, node) => onNodeDoubleClick?.(node.data.workflow as WorkflowNode)} />
+      onNodeDoubleClick={(_, node) => onNodeDoubleClick?.(node.data.workflow as WorkflowNode)}>
+      <ViewportTools />
+    </ReactFlow>
   </div>;
 }
 
