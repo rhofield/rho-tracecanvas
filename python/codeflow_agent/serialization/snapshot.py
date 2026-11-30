@@ -14,7 +14,11 @@ Node shapes (every node has ``type``; ``kind`` is set for non-primitives)::
     {"type": "dict", "kind": "mapping", "entries": [{"key": node, "value": node}], "length": 2}
     {"type": "Order", "kind": "dataclass", "module": "orders.models", "fields": {"name": node}}
     {"type": "Color", "kind": "enum", "module": "...", "value": "RED"}
-    {"type": "Widget", "kind": "object", "module": "..."}
+    {"type": "Widget", "kind": "object", "module": "...", "fields": {"name": node}}
+    {"type": "User", "kind": "model", "module": "...", "fields": {...}}       # Pydantic
+    {"type": "ndarray", "kind": "array", "shape": [2, 3], "dtype": "int64", "sample": [...]}
+    {"type": "DataFrame", "kind": "dataframe", "shape": [...], "columns": [...], "sample": [...]}
+    {"type": "Tensor", "kind": "tensor", "shape": [...], "dtype": "...", "device": "cpu"}
     {"type": "list", "kind": "cycle"} | {"type": "dict", "kind": "depth_limit"}
     {"type": "str", "kind": "redacted"}
 """
@@ -28,13 +32,14 @@ import json
 import math
 import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import PurePath
 from typing import Any
 
 from codeflow_agent.contracts import ValueSnapshot
+from codeflow_agent.serialization.adapters import BUILTIN_ADAPTERS, ValueAdapter
 
 Node = dict[str, Any]
 
@@ -75,9 +80,14 @@ def _is_sensitive(key: object) -> bool:
     return isinstance(key, str) and SENSITIVE_KEY.search(key) is not None
 
 
-class _Walk:
-    def __init__(self, limits: SnapshotLimits) -> None:
+class Walk:
+    """One snapshot traversal: tracks limits, cycles, truncation and redaction."""
+
+    def __init__(
+        self, limits: SnapshotLimits, adapters: Sequence[ValueAdapter] = BUILTIN_ADAPTERS
+    ) -> None:
         self.limits = limits
+        self.adapters = adapters
         self.truncated = False
         self.redacted = False
         self._active: set[int] = set()
@@ -114,10 +124,12 @@ class _Walk:
                 "value": value.name,
             }
 
-        container = isinstance(value, list | tuple | set | frozenset | dict) or (
-            dataclasses.is_dataclass(value) and not isinstance(value, type)
-        )
-        if not container:
+        adapter = next((a for a in self.adapters if _supports(a, value)), None)
+        container = adapter is not None or isinstance(value, list | tuple | set | frozenset | dict)
+        if not container and dataclasses.is_dataclass(value) and not isinstance(value, type):
+            container = True
+        attrs = None if container else _instance_dict(value)
+        if not container and not attrs:
             return {"type": _qualname(cls), "kind": "object", "module": cls.__module__}
         if id(value) in self._active:
             return {"type": _qualname(cls), "kind": "cycle"}
@@ -126,6 +138,13 @@ class _Walk:
             return {"type": _qualname(cls), "kind": "depth_limit"}
         self._active.add(id(value))
         try:
+            if adapter is not None:
+                try:
+                    return adapter.node(value, self, depth)
+                except Exception:  # a misbehaving library value: fall back to a summary
+                    return {"type": _qualname(cls), "kind": "object", "module": cls.__module__}
+            if attrs is not None:
+                return self._object(value, attrs, depth)
             if isinstance(value, dict):
                 return self._mapping(value, depth)
             if isinstance(value, list | tuple | set | frozenset):
@@ -133,6 +152,27 @@ class _Walk:
             return self._dataclass(value, depth)
         finally:
             self._active.discard(id(value))
+
+    def fields(self, values: Mapping[str, object], depth: int) -> dict[str, Node]:
+        """Named child nodes (at most ``max_items``), redacting sensitive names."""
+        if len(values) > self.limits.max_items:
+            self.truncated = True
+        return {
+            name: self.redact(v) if _is_sensitive(name) else self.node(v, depth + 1)
+            for name, v in list(values.items())[: self.limits.max_items]
+        }
+
+    def _object(self, value: object, attrs: dict[str, Any], depth: int) -> Node:
+        cls = type(value)
+        node: Node = {
+            "type": _qualname(cls),
+            "kind": "object",
+            "module": cls.__module__,
+            "fields": self.fields(attrs, depth),
+        }
+        if len(attrs) > self.limits.max_items:
+            node.update(length=len(attrs), truncated=True)
+        return node
 
     def _string(self, value: str) -> Node:
         node: Node = {"type": "str", "value": value}
@@ -172,29 +212,40 @@ class _Walk:
         )
 
     def _dataclass(self, value: Any, depth: int) -> Node:
-        fields: dict[str, Node] = {}
-        for f in dataclasses.fields(value)[: self.limits.max_items]:
+        values: dict[str, object] = {}
+        for f in dataclasses.fields(value):
             try:
-                raw = object.__getattribute__(value, f.name)
+                values[f.name] = object.__getattribute__(value, f.name)
             except AttributeError:
                 continue
-            fields[f.name] = (
-                self.redact(raw) if _is_sensitive(f.name) else self.node(raw, depth + 1)
-            )
         cls = type(value)
         return {
             "type": _qualname(cls),
             "kind": "dataclass",
             "module": cls.__module__,
-            "fields": fields,
+            "fields": self.fields(values, depth),
         }
 
     def named(self, values: Mapping[str, object]) -> Node:
-        fields = {
-            name: self.redact(v) if _is_sensitive(name) else self.node(v, 1)
-            for name, v in values.items()
-        }
-        return {"type": "arguments", "kind": "arguments", "fields": fields}
+        return {"type": "arguments", "kind": "arguments", "fields": self.fields(values, 0)}
+
+
+def _supports(adapter: ValueAdapter, value: object) -> bool:
+    try:
+        return adapter.supports(value)
+    except Exception:
+        return False
+
+
+def _instance_dict(value: object) -> dict[str, Any] | None:
+    """Public instance attributes from ``__dict__``, without running descriptors."""
+    try:
+        attrs = object.__getattribute__(value, "__dict__")
+    except (AttributeError, TypeError):
+        return None
+    if type(attrs) is not dict:
+        return None
+    return {k: v for k, v in dict.items(attrs) if isinstance(k, str) and not k.startswith("_")}
 
 
 def preview(node: Node, limit: int = 200) -> str:
@@ -222,9 +273,17 @@ def _preview(node: Node) -> str:
     if kind == "mapping":
         inner = ", ".join(f"{_preview(e['key'])}: {_preview(e['value'])}" for e in node["entries"])
         return "{" + inner + more + "}"
-    if kind in ("dataclass", "arguments"):
+    if kind in ("dataclass", "arguments", "model"):
         inner = ", ".join(f"{k}={_preview(v)}" for k, v in node["fields"].items())
         return inner if kind == "arguments" else f"{node['type']}({inner})"
+    if kind == "object" and node.get("fields"):
+        inner = " ".join(f"{k}={_preview(v)}" for k, v in node["fields"].items())
+        return f"<{node['type']} {inner}{' …' if node.get('truncated') else ''}>"
+    if kind in ("array", "tensor", "dataframe", "series"):
+        shape = "x".join(str(n) for n in node["shape"])
+        extra = f" columns={len(node['columns'])}" if kind == "dataframe" else ""
+        dtype = f" {node['dtype']}" if "dtype" in node else ""
+        return f"<{node['type']} {shape}{dtype}{extra}>"
     if kind == "enum":
         return f"{node['type']}.{node['value']}"
     if kind == "exception":
@@ -252,24 +311,31 @@ def _exception_message(exc: BaseException) -> str | None:
 class Snapshotter:
     """Creates ``ValueSnapshot`` records with sequential ids."""
 
-    def __init__(self, limits: SnapshotLimits = DEFAULT_LIMITS, prefix: str = "snap") -> None:
+    def __init__(
+        self,
+        limits: SnapshotLimits = DEFAULT_LIMITS,
+        prefix: str = "snap",
+        adapters: Sequence[ValueAdapter] = (),
+    ) -> None:
+        """``adapters`` are tried before the built-in ones."""
         self.limits = limits
+        self.adapters = (*adapters, *BUILTIN_ADAPTERS)
         self.prefix = prefix
         self._count = 0
 
     def value(self, value: object) -> ValueSnapshot:
-        walk = _Walk(self.limits)
+        walk = Walk(self.limits, self.adapters)
         return self._finish(walk, walk.node(value, 0))
 
     def arguments(self, values: Mapping[str, object]) -> ValueSnapshot:
-        walk = _Walk(self.limits)
+        walk = Walk(self.limits, self.adapters)
         return self._finish(walk, walk.named(values))
 
     def exception(
         self, exc: BaseException, frames: list[dict[str, Any]] | None = None
     ) -> ValueSnapshot:
         """Type, message, args and traceback frames (innermost last) of an exception."""
-        walk = _Walk(self.limits)
+        walk = Walk(self.limits, self.adapters)
         cls = type(exc)
         node: Node = {
             "type": _qualname(cls),
@@ -286,7 +352,7 @@ class Snapshotter:
             node["cause"] = {"type": _qualname(type(cause)), "message": _exception_message(cause)}
         return self._finish(walk, node)
 
-    def _finish(self, walk: _Walk, node: Node) -> ValueSnapshot:
+    def _finish(self, walk: Walk, node: Node) -> ValueSnapshot:
         self._count += 1
         encoded = json.dumps(node, separators=(",", ":"))
         truncated = walk.truncated
