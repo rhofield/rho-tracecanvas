@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { parseRecording, type Recording } from "./recording";
-import { projectWorkflow, type WorkflowNode } from "./graph/projection";
+import { projectCallTree, type WorkflowNode } from "./graph/projection";
 import { openInvocation } from "./graph/navigation";
 import { pathToRoot } from "./graph/invocationTree";
 import { ScopeNavigation } from "./ScopeNavigation";
@@ -44,7 +44,7 @@ export function RecordingCanvas() {
   useEffect(() => {
     if (openRunId) void loadRef.current(() => fetchTrace(openRunId), "run");
   }, [openRunId]);
-  const graph = useMemo(() => recording && rootId ? projectWorkflow(recording.tree, rootId) : undefined, [recording, rootId]);
+  const graph = useMemo(() => recording && rootId ? projectCallTree(recording.tree, rootId) : undefined, [recording, rootId]);
   const scope = recording?.tree.byId.get(rootId);
   const entryId = scope ? pathToRoot(scope)[0].invocation.id : "";
   function navigate(id: string) {
@@ -74,8 +74,8 @@ export function RecordingCanvas() {
         {recording.tree.roots.map(root => <option key={root.invocation.id} value={root.invocation.id}>{root.symbol?.name ?? root.invocation.symbolId}</option>)}
       </select></label>}
       <ScopeNavigation tree={recording.tree} scopeId={rootId} onNavigate={navigate} pendingNode={pendingNode} onDismiss={() => setPendingNode(undefined)} />
-      {selectedNode?.hasChildren && !pendingNode && <button type="button" className="self-start rounded px-2 py-1 text-sm text-blue-300 hover:bg-zinc-800" onClick={() => openNode(selectedNode)}>
-        Open nested workflow: {selectedNode.label}
+      {selectedNode?.hasChildren && !selectedNode.invocationIds.includes(rootId) && !pendingNode && <button type="button" className="self-start rounded px-2 py-1 text-sm text-blue-300 hover:bg-zinc-800" onClick={() => openNode(selectedNode)}>
+        Focus on {selectedNode.label}
       </button>}
       {graph ? <ReplayPanel key={recordingId} recording={recording} graph={graph} onNavigate={navigate}>{replay =>
         <div className="min-h-0 flex-1"><WorkflowCanvas key={recordingId} graph={graph} recordingId={recordingId} replay={replay}

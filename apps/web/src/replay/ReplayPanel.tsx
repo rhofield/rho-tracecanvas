@@ -21,12 +21,12 @@ export function ReplayPanel({ recording, graph, onNavigate, children }: {
   const [state, dispatch] = useReplay(recording.run.id, timeline);
   const replay = useMemo(() => mapReplayToGraph(graph, recording.tree, state.execution), [graph, recording, state.execution]);
   const last = state.execution.lastEvent && recording.tree.byId.get(state.execution.lastEvent.invocationId);
-  // A call is drawn as a node in its parent's workflow; a root has no parent, so show its own.
+  // Offered only when the latest call is not drawn here: a call is drawn in its parent's workflow; a root has no parent, so show its own.
   const currentScope = last && (last.parent ?? last).invocation.id;
   return <>
     <div className="flex flex-wrap items-center gap-2">
       <ReplayControls state={state} dispatch={dispatch} run={recording.run} />
-      {onNavigate && currentScope && currentScope !== graph.rootInvocationId && <button type="button"
+      {onNavigate && currentScope && !replay.currentInvocationDrawn && currentScope !== graph.rootInvocationId && <button type="button"
         className="rounded px-2 py-1 text-sm text-blue-300 hover:bg-zinc-800" onClick={() => onNavigate(currentScope)}>
         Go to current call: {last.symbol?.name ?? last.invocation.symbolId}
       </button>}
