@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTrustWorkspace, type Workspace } from "../api/workspaces";
 import { useRefreshTests, useTests } from "../api/tests";
 import { useTestSelection } from "../stores/tests";
-import { isActive, useRuns, useStartRun } from "../api/runs";
+import { isActive, useCancelRun, useRuns, useStartRun } from "../api/runs";
 import { useRunView } from "../stores/runs";
 import { groupByFile, searchTests, testLabel } from "./testSearch";
 
@@ -18,14 +18,20 @@ function TrustPrompt({ workspace }: { workspace: Workspace }) {
 
 function RecordButton({ workspaceId, testId }: { workspaceId: string; testId: string }) {
   const start = useStartRun();
+  const cancel = useCancelRun();
   const awaitRun = useRunView(s => s.awaitRun);
   const active = useRuns(workspaceId).data?.find(isActive);
   return <div className="flex flex-col gap-1 ">
-    <button type="button" disabled={start.isPending || Boolean(active)}
-      onClick={() => start.mutate({ workspaceId, testId }, { onSuccess: run => awaitRun(run.id) })}
-      className="rounded bg-blue-700 px-2 py-1 text-xs text-zinc-50 hover:bg-blue-600 disabled:bg-zinc-700">
-      {active ? `Recording ${active.testId.split("::").at(-1)}…` : "Record selected test"}
-    </button>
+    <div className="flex gap-1">
+      <button type="button" disabled={start.isPending || Boolean(active)}
+        onClick={() => start.mutate({ workspaceId, testId }, { onSuccess: run => awaitRun(run.id) })}
+        className="min-w-0 flex-1 truncate rounded bg-blue-700 px-2 py-1 text-xs text-zinc-50 hover:bg-blue-600 disabled:bg-zinc-700">
+        {active ? `Recording ${active.testId.split("::").at(-1)}…` : "Record selected test"}
+      </button>
+      {active && <button type="button" disabled={cancel.isPending} onClick={() => cancel.mutate(active.id)}
+        className="rounded border border-zinc-600 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-800">Cancel</button>}
+    </div>
+    {cancel.isError && <p role="alert" className="text-xs text-red-400">{cancel.error.message}</p>}
     {start.isError && <p role="alert" className="text-xs text-red-400">{start.error.message}</p>}
   </div>;
 }

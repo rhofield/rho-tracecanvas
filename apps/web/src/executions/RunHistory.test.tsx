@@ -66,3 +66,14 @@ it("records the selected test and opens it when it finishes", async () => {
   expect(await screen.findByText("checkout", {}, { timeout: 3000 })).toBeTruthy();
   expect(useRunView.getState().openRunId).toBe("run-1");
 });
+
+it("cancels an active run from the explorer and from history", async () => {
+  const fetch = serve(() => [run({ state: "running", hasTrace: false })]);
+  useTestSelection.getState().selectTest("tests/test_cart.py::test_total");
+  renderWith(<><TestExplorer workspace={{ id: "w1", name: "shop", root: "/r", trusted: true }} /><RunHistory workspaceId="w1" /></>);
+  await vi.waitFor(() => expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(2));
+  const [fromExplorer, fromHistory] = screen.getAllByRole("button", { name: "Cancel" });
+  fireEvent.click(fromExplorer);
+  fireEvent.click(fromHistory);
+  await vi.waitFor(() => expect(fetch.mock.calls.filter(([url]) => url === "/api/runs/run-1/cancel")).toHaveLength(2));
+});
