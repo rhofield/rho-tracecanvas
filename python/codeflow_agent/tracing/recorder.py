@@ -12,12 +12,13 @@ reason, and their bodies are not traced.
 
 from __future__ import annotations
 
+import dis
 import inspect
 import sys
 import threading
 import time
 from dataclasses import dataclass, field
-from types import CodeType, FrameType
+from types import CodeType, FrameType, TracebackType
 from typing import Any
 
 from codeflow_agent.contracts import (
@@ -60,6 +61,8 @@ class _Active:
     frame: FrameType
     start_ns: str
     fields: dict[str, Any] = field(default_factory=dict)
+    # Snapshot of the most recent exception seen in this frame.
+    exception_snapshot_id: str | None = None
 
 
 class Recorder:
@@ -81,10 +84,12 @@ class Recorder:
         self._symbols: dict[CodeType, str] = {}
         self._stack: list[_Active] = []
         self._suspendables: dict[int, FrameType] = {}
+        self._exceptions: dict[int, tuple[BaseException, str]] = {}
         self._sequence = 0
         self._invocations = 0
         self._previous_trace: Any = None
         self._active = False
+        self.failure: str | None = None
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -101,6 +106,7 @@ class Recorder:
         sys.settrace(self._previous_trace)
         self._active = False
         self._suspendables.clear()
+        self._exceptions.clear()
         # Anything still open never returned while we were watching.
         while self._stack:
             self._finish(self._stack.pop(), "incomplete")
@@ -190,6 +196,28 @@ class Recorder:
     # -- trace callbacks ---------------------------------------------------
 
     def _trace_call(self, frame: FrameType, event: str, arg: Any) -> Any:
+        if self.failure is not None:
+            return None
+        try:
+            return self._on_call(frame, event, arg)
+        except Exception as exc:
+            return self._fail(exc)
+
+    def _trace_local(self, frame: FrameType, event: str, arg: Any) -> Any:
+        if self.failure is not None:
+            return None
+        try:
+            return self._on_local(frame, event, arg)
+        except Exception as exc:
+            return self._fail(exc)
+
+    def _fail(self, exc: Exception) -> None:
+        # A bug in the recorder must not break the test being recorded: stop
+        # recording and leave open invocations to be marked incomplete.
+        self.failure = f"{type(exc).__name__}: {exc}"
+        sys.settrace(self._previous_trace)
+
+    def _on_call(self, frame: FrameType, event: str, arg: Any) -> Any:
         if event != "call" or not self.source_filter.includes(frame.f_code.co_filename):
             return None
         code = frame.f_code
@@ -214,10 +242,40 @@ class Recorder:
         self._emit_event("call", active, line=code.co_firstlineno, snapshot_id=inputs)
         return self._trace_local
 
-    def _trace_local(self, frame: FrameType, event: str, arg: Any) -> Any:
-        if event == "return":
-            active = self._pop(frame)
-            if active is not None:
+    def _on_local(self, frame: FrameType, event: str, arg: Any) -> Any:
+        """Local tracer for a recorded frame.
+
+        ``exception`` events are emitted as they happen (one per frame the
+        exception passes through). ``sys.settrace`` has no unwind event and
+        reports an escaping exception as ``return`` with ``None``, so the frame's
+        last instruction decides: a return opcode means a normal return,
+        anything else (``RERAISE``, ``RAISE_VARARGS``, a failing call...) means
+        the frame unwound. An exception event not followed by ``unwind`` for the
+        same invocation was handled.
+        """
+        active = self._stack[-1] if self._stack and self._stack[-1].frame is frame else None
+        if active is None:
+            return None
+        if event == "exception":
+            exc, tb = arg[1], arg[2]
+            snapshot_id = self._exception_snapshot(exc, tb)
+            active.exception_snapshot_id = snapshot_id
+            self._emit_event(
+                "exception",
+                active,
+                line=frame.f_lineno,
+                snapshot_id=snapshot_id,
+                metadata={"raisedHere": tb is not None and tb.tb_next is None},
+            )
+        elif event == "return":
+            self._stack.pop()
+            if arg is None and active.exception_snapshot_id and _is_unwinding(frame):
+                active.fields["exception_snapshot_id"] = active.exception_snapshot_id
+                self._emit_event(
+                    "unwind", active, line=frame.f_lineno, snapshot_id=active.exception_snapshot_id
+                )
+                self._finish(active, "raised")
+            else:
                 output = self._snapshot(self.snapshotter.value, arg)
                 active.fields["output_snapshot_id"] = output
                 self._emit_event("return", active, line=frame.f_lineno, snapshot_id=output)
@@ -225,15 +283,33 @@ class Recorder:
             return None
         return self._trace_local
 
+    def _exception_snapshot(self, exc: BaseException, tb: TracebackType | None) -> str:
+        # The same exception passes through every frame it unwinds: snapshot it once.
+        cached = self._exceptions.get(id(exc))
+        if cached is not None and cached[0] is exc:
+            return cached[1]
+        frames = []
+        while tb is not None:
+            code = tb.tb_frame.f_code
+            frames.append(
+                {
+                    "filePath": self.source_filter.relative_path(code.co_filename)
+                    if self.source_filter.includes(code.co_filename)
+                    else code.co_filename,
+                    "line": tb.tb_lineno,
+                    "function": code.co_qualname,
+                    "project": self.source_filter.includes(code.co_filename),
+                }
+            )
+            tb = tb.tb_next
+        snapshot_id = self._snapshot(lambda e: self.snapshotter.exception(e, frames), exc)
+        self._exceptions[id(exc)] = (exc, snapshot_id)
+        return snapshot_id
+
     def _snapshot(self, make: Any, value: Any) -> str:
         snapshot = make(value)
         self.records.append(SnapshotRecord(snapshot=snapshot))
         return snapshot.id
-
-    def _pop(self, frame: FrameType) -> _Active | None:
-        if not self._stack or self._stack[-1].frame is not frame:
-            return None
-        return self._stack.pop()
 
     def _record_unsupported(self, frame: FrameType, kind: str) -> None:
         # Resumptions of the same generator fire "call" again; record it once.
@@ -250,6 +326,17 @@ class Recorder:
         )
         self._emit_event("call", active, metadata={"unsupported": kind})
         self._finish(active, "incomplete")
+
+
+_RETURN_OPCODES = frozenset(
+    dis.opmap[name] for name in ("RETURN_VALUE", "RETURN_CONST") if name in dis.opmap
+)
+
+
+def _is_unwinding(frame: FrameType) -> bool:
+    """True when a ``return`` trace event is really an exception escaping the frame."""
+    code = frame.f_code.co_code
+    return frame.f_lasti < 0 or code[frame.f_lasti] not in _RETURN_OPCODES
 
 
 def _arguments(frame: FrameType) -> dict[str, object]:
