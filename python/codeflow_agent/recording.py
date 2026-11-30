@@ -19,7 +19,11 @@ from typing import Any
 import pytest
 
 from codeflow_agent.contracts import ExecutionRun, RunStatus, TraceHeader, write_trace
-from codeflow_agent.tracing.recorder import Recorder
+from codeflow_agent.tracing.recorder import (
+    DEFAULT_RECORDING_LIMITS,
+    Recorder,
+    RecordingLimits,
+)
 from codeflow_agent.tracing.source_filter import SourceFilter
 
 TRACE_FILE = "trace.jsonl"
@@ -32,8 +36,14 @@ class TestRecording:
     __test__ = False  # not a test class
 
     def __init__(
-        self, output_dir: Path, project_root: Path, run_id: str | None, workspace_id: str
+        self,
+        output_dir: Path,
+        project_root: Path,
+        run_id: str | None,
+        workspace_id: str,
+        limits: RecordingLimits = DEFAULT_RECORDING_LIMITS,
     ) -> None:
+        self.limits = limits
         self.output_dir = output_dir
         self.project_root = project_root
         self.run_id = run_id or f"run-{uuid.uuid4().hex}"
@@ -53,7 +63,7 @@ class TestRecording:
     @pytest.hookimpl(wrapper=True)
     def pytest_runtest_call(self, item: pytest.Item) -> Generator[None, Any, Any]:
         self.node_id = item.nodeid
-        self.recorder = Recorder(self.run_id, SourceFilter(self.project_root))
+        self.recorder = Recorder(self.run_id, SourceFilter(self.project_root), limits=self.limits)
         self.recorder.start()
         try:
             return (yield)
@@ -80,6 +90,13 @@ class TestRecording:
         }
         if failure:
             metadata["recorderFailure"] = failure
+        truncation = self.recorder.truncation if self.recorder else None
+        if truncation:
+            metadata["truncated"] = {
+                "reason": truncation.reason,
+                "limit": truncation.limit,
+                "atSequence": truncation.at_sequence,
+            }
         if self.xfail:
             metadata["xfail"] = True
         header = TraceHeader(
@@ -87,7 +104,7 @@ class TestRecording:
                 id=self.run_id,
                 workspace_id=self.workspace_id,
                 test_id=self.node_id,
-                status=self._status(failure),
+                status=self._status(failure or (truncation and truncation.reason)),
                 start_time_ns=self.start_ns,
                 end_time_ns=str(time.time_ns()),
                 python_version=platform.python_version(),

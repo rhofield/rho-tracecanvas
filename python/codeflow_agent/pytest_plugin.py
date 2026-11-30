@@ -37,6 +37,15 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         help="Directory for recording output (required with --codeflow-record).",
     )
+    group.addoption(
+        "--codeflow-max-events", type=int, default=None, help="Stop recording after N events."
+    )
+    group.addoption(
+        "--codeflow-max-trace-bytes",
+        type=int,
+        default=None,
+        help="Stop recording when the trace reaches about N bytes.",
+    )
     group.addoption("--codeflow-run-id", metavar="ID", default=None, help="Execution run id.")
     group.addoption("--codeflow-workspace-id", metavar="ID", default="local", help="Workspace id.")
 
@@ -80,6 +89,13 @@ def pytest_configure(config: pytest.Config) -> None:
         raise pytest.UsageError("--codeflow-record requires --codeflow-output=DIR")
     config.pluginmanager.register(_ResultCollector(Path(output)), "codeflow-results")
     from codeflow_agent.recording import TestRecording
+    from codeflow_agent.tracing.recorder import DEFAULT_RECORDING_LIMITS, RecordingLimits
+
+    limits = RecordingLimits(
+        max_events=config.getoption("codeflow_max_events") or DEFAULT_RECORDING_LIMITS.max_events,
+        max_trace_bytes=config.getoption("codeflow_max_trace_bytes")
+        or DEFAULT_RECORDING_LIMITS.max_trace_bytes,
+    )
 
     config.pluginmanager.register(
         TestRecording(
@@ -87,6 +103,7 @@ def pytest_configure(config: pytest.Config) -> None:
             project_root=Path(config.rootpath),
             run_id=config.getoption("codeflow_run_id"),
             workspace_id=config.getoption("codeflow_workspace_id"),
+            limits=limits,
         ),
         "codeflow-recording",
     )

@@ -47,6 +47,36 @@ _SUSPENDABLE = {
 }
 
 
+# Approximate JSON size of one event/invocation/symbol record (snapshots are
+# measured exactly). Used to enforce the trace size limit without serializing
+# every record twice.
+RECORD_OVERHEAD_BYTES = 300
+
+
+@dataclass(frozen=True)
+class RecordingLimits:
+    """Whole-trace limits (plan 7.4). Proposed defaults, not benchmarked."""
+
+    max_events: int = 100_000
+    max_trace_bytes: int = 100 * 1024 * 1024
+
+
+DEFAULT_RECORDING_LIMITS = RecordingLimits()
+
+
+@dataclass(frozen=True)
+class Truncation:
+    reason: str  # "max_events" | "max_trace_bytes"
+    limit: int
+    at_sequence: int
+
+
+class _LimitReached(Exception):
+    def __init__(self, reason: str, limit: int) -> None:
+        self.reason = reason
+        self.limit = limit
+
+
 def _now() -> str:
     return str(time.time_ns())
 
@@ -74,8 +104,12 @@ class Recorder:
         source_filter: SourceFilter,
         revision_id: str = WORKING_TREE_REVISION,
         snapshotter: Snapshotter | None = None,
+        limits: RecordingLimits = DEFAULT_RECORDING_LIMITS,
     ) -> None:
         self.run_id = run_id
+        self.limits = limits
+        self.truncation: Truncation | None = None
+        self.estimated_bytes = 0
         self.snapshotter = snapshotter or Snapshotter()
         self.source_filter = source_filter
         self.revision_id = revision_id
@@ -129,6 +163,9 @@ class Recorder:
         snapshot_id: str | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> None:
+        if self.truncation is None and self._sequence >= self.limits.max_events:
+            raise _LimitReached("max_events", self.limits.max_events)
+        self._charge(RECORD_OVERHEAD_BYTES)
         self._sequence += 1
         self.records.append(
             EventRecord(
@@ -149,6 +186,7 @@ class Recorder:
         )
 
     def _finish(self, active: _Active, status: InvocationStatus) -> None:
+        self._charge(RECORD_OVERHEAD_BYTES)
         self.records.append(
             InvocationRecord(
                 invocation=Invocation(
@@ -174,6 +212,7 @@ class Recorder:
         symbol_id = f"py:{path}::{qualname}"
         if "<" in qualname:  # lambdas and comprehensions are not unique by name
             symbol_id += f"@{code.co_firstlineno}"
+        self._charge(RECORD_OVERHEAD_BYTES)
         lines = [ln for _, _, ln in code.co_lines() if ln is not None]
         self.records.append(
             SymbolRecord(
@@ -196,18 +235,22 @@ class Recorder:
     # -- trace callbacks ---------------------------------------------------
 
     def _trace_call(self, frame: FrameType, event: str, arg: Any) -> Any:
-        if self.failure is not None:
+        if self.failure is not None or self.truncation is not None:
             return None
         try:
             return self._on_call(frame, event, arg)
+        except _LimitReached as limit:
+            return self._truncate(limit)
         except Exception as exc:
             return self._fail(exc)
 
     def _trace_local(self, frame: FrameType, event: str, arg: Any) -> Any:
-        if self.failure is not None:
+        if self.failure is not None or self.truncation is not None:
             return None
         try:
             return self._on_local(frame, event, arg)
+        except _LimitReached as limit:
+            return self._truncate(limit)
         except Exception as exc:
             return self._fail(exc)
 
@@ -216,6 +259,19 @@ class Recorder:
         # recording and leave open invocations to be marked incomplete.
         self.failure = f"{type(exc).__name__}: {exc}"
         sys.settrace(self._previous_trace)
+
+    def _truncate(self, limit: _LimitReached) -> None:
+        # Stop recording; what was captured so far stays valid and invocations
+        # still open are closed as incomplete by stop().
+        self.truncation = Truncation(limit.reason, limit.limit, self._sequence)
+        sys.settrace(self._previous_trace)
+
+    def _charge(self, size: int) -> None:
+        if self.truncation is not None:
+            return  # closing records written after truncation are not limited
+        if self.estimated_bytes + size > self.limits.max_trace_bytes:
+            raise _LimitReached("max_trace_bytes", self.limits.max_trace_bytes)
+        self.estimated_bytes += size
 
     def _on_call(self, frame: FrameType, event: str, arg: Any) -> Any:
         if event != "call" or not self.source_filter.includes(frame.f_code.co_filename):
@@ -235,11 +291,12 @@ class Recorder:
             frame=frame,
             start_ns=_now(),
         )
-        self._stack.append(active)
         # Snapshot now: later in-place mutation must not change the recorded inputs.
         inputs = self._snapshot(self.snapshotter.arguments, _arguments(frame))
         active.fields["input_snapshot_id"] = inputs
         self._emit_event("call", active, line=code.co_firstlineno, snapshot_id=inputs)
+        # Pushed only once fully recorded, so a limit hit above leaves no half invocation.
+        self._stack.append(active)
         return self._trace_local
 
     def _on_local(self, frame: FrameType, event: str, arg: Any) -> Any:
@@ -268,18 +325,21 @@ class Recorder:
                 metadata={"raisedHere": tb is not None and tb.tb_next is None},
             )
         elif event == "return":
-            self._stack.pop()
+            # Popped only after the closing records are written: if a limit is hit
+            # first, stop() still closes this invocation as incomplete.
             if arg is None and active.exception_snapshot_id and _is_unwinding(frame):
-                active.fields["exception_snapshot_id"] = active.exception_snapshot_id
                 self._emit_event(
                     "unwind", active, line=frame.f_lineno, snapshot_id=active.exception_snapshot_id
                 )
-                self._finish(active, "raised")
+                active.fields["exception_snapshot_id"] = active.exception_snapshot_id
+                status: InvocationStatus = "raised"
             else:
                 output = self._snapshot(self.snapshotter.value, arg)
-                active.fields["output_snapshot_id"] = output
                 self._emit_event("return", active, line=frame.f_lineno, snapshot_id=output)
-                self._finish(active, "returned")
+                active.fields["output_snapshot_id"] = output
+                status = "returned"
+            self._stack.pop()
+            self._finish(active, status)
             return None
         return self._trace_local
 
@@ -308,6 +368,7 @@ class Recorder:
 
     def _snapshot(self, make: Any, value: Any) -> str:
         snapshot = make(value)
+        self._charge((snapshot.size_bytes or 0) + RECORD_OVERHEAD_BYTES)
         self.records.append(SnapshotRecord(snapshot=snapshot))
         return snapshot.id
 
