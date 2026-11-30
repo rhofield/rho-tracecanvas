@@ -1,10 +1,10 @@
 """Prototype static index of conditional branches (STATIC-07).
 
 For each function, list its branch points (``if``/``elif``/``else``, ``match``,
-``try``, loop ``else``) and the line span of each arm. Traces do not record
-line events, so the UI combines these spans with the few lines a trace does
-record (return, unwind and exception lines) to infer which arm ran. Arms
-without such evidence are reported as unknown, never as "not taken".
+``try``, loop ``else``) and the line span of each arm. The UI matches these
+spans against the lines a call executed (``linesExecuted`` on its exit event)
+to show which arms ran. Older traces without that list fall back to return,
+unwind and exception lines, and arms without evidence stay unknown.
 """
 
 from __future__ import annotations

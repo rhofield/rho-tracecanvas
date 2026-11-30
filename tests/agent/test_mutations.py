@@ -41,7 +41,7 @@ def main():
 """
     )
     (inv,) = t.by_name("pure")
-    assert _exit(t, inv).metadata is None
+    assert "argumentsAfterSnapshotId" not in _exit(t, inv).metadata
 
 
 def test_mutation_before_an_exception_is_recorded_on_unwind(trace) -> None:
