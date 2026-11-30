@@ -12,9 +12,13 @@ import ast
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from codeflow_agent.contracts.models import Symbol, SymbolKind
 from codeflow_agent.tracing.recorder import WORKING_TREE_REVISION
+
+if TYPE_CHECKING:
+    from .references import Reference
 
 from .scanner import ScannedFile, content_hash, iter_source_files
 from .signatures import docstring, signature
@@ -46,6 +50,7 @@ class FileSymbols:
 class SymbolIndex:
     files: dict[str, FileSymbols] = field(default_factory=dict)
     failures: list[ParseFailure] = field(default_factory=list)
+    references: list[Reference] = field(default_factory=list)
     _by_id: dict[str, Symbol] = field(default_factory=dict, repr=False)
 
     def add(self, entry: FileSymbols) -> None:
@@ -55,6 +60,12 @@ class SymbolIndex:
 
     def get(self, symbol_id: str) -> Symbol | None:
         return self._by_id.get(symbol_id)
+
+    def callers_of(self, symbol_id: str) -> list[Reference]:
+        return [r for r in self.references if r.callee_id == symbol_id]
+
+    def callees_of(self, symbol_id: str) -> list[Reference]:
+        return [r for r in self.references if r.caller_id == symbol_id]
 
     def symbols(self) -> Iterable[Symbol]:
         return self._by_id.values()
@@ -171,8 +182,11 @@ def index_source(path: str, source: str, revision_id: str = WORKING_TREE_REVISIO
 
 def build_index(root: Path, revision_id: str = WORKING_TREE_REVISION) -> SymbolIndex:
     """Parse every project file under ``root``. Files that fail to parse are reported, not fatal."""
+    from .references import find_references
+
     root = Path(root).resolve()
     index = SymbolIndex()
+    sources: dict[str, str] = {}
     for file_path in iter_source_files(root):
         rel = file_path.relative_to(root).as_posix()
         try:
@@ -187,4 +201,6 @@ def build_index(root: Path, revision_id: str = WORKING_TREE_REVISION) -> SymbolI
             continue
         scanned = ScannedFile(path=rel, size=len(data), sha256=content_hash(data))
         index.add(FileSymbols(file=scanned, symbols=symbols))
+        sources[rel] = source
+    index.references = find_references(index, sources)
     return index

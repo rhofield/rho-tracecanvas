@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Symbol as CodeSymbol } from "@codeflow/contracts";
+import { useSymbolNavigation } from "../stores/symbolNavigation";
 import { DefinitionView } from "./DefinitionView";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -36,4 +37,10 @@ it("flags definitions that moved since recording", async () => {
 it("flags definitions that no longer exist", async () => {
   show([]);
   expect((await screen.findByRole("note")).textContent).toBe("total is no longer defined in orders/pricing.py.");
+});
+
+it("opens the definition in the symbol browser", async () => {
+  show([recorded]);
+  fireEvent.click(await screen.findByText("Show callers and calls"));
+  expect(useSymbolNavigation.getState().history).toEqual([recorded.id]);
 });
