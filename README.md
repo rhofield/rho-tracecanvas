@@ -13,7 +13,25 @@ See `codeflow-implementation-plan.md` for the full plan.
 - `examples/` — sample projects to explore
 - `tests/` — Python tests
 
-## Setup
+## Install
+
+Build a wheel that contains the server, the recorder and the built UI, then install it as a tool:
+
+```bash
+npm install && npm run package          # builds apps/web/dist, then dist/codeflow-*.whl
+uv tool install dist/codeflow-0.1.0-py3-none-any.whl   # or: pipx install dist/codeflow-*.whl
+```
+
+Then, in any Python project:
+
+```bash
+codeflow open .            # opens the UI in your browser
+codeflow open . --trust    # skip the trust prompt for a project you trust
+```
+
+The project's tests run in the project's own interpreter: `.venv`, `venv` or `env` in the project folder, or the one named by `CODEFLOW_PYTHON`, else Codeflow's own Python. That interpreter needs `pytest` and `pydantic>=2.7`; Codeflow says so when they are missing. Recordings are stored in `~/.codeflow` (set `CODEFLOW_HOME` to move them). `codeflow open --help` lists the timeout and retention options.
+
+## Development setup
 
 Requires Node 20+ with npm 11+ (`npm install -g npm@11`; npm 10 crashes resolving Vitest's peer dependencies), Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
