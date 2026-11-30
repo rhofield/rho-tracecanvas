@@ -5,6 +5,7 @@ import { openInvocation } from "./graph/navigation";
 import { pathToRoot } from "./graph/invocationTree";
 import { ScopeNavigation } from "./ScopeNavigation";
 import { WorkflowCanvas } from "./WorkflowCanvas";
+import { ReplayPanel } from "../replay/ReplayPanel";
 
 /** Local recordings are the source until recording retrieval endpoints are available. */
 export function RecordingCanvas() {
@@ -60,8 +61,10 @@ export function RecordingCanvas() {
       {selectedNode?.hasChildren && !pendingNode && <button type="button" className="self-start rounded px-2 py-1 text-sm text-blue-300 hover:bg-zinc-800" onClick={() => openNode(selectedNode)}>
         Open nested workflow: {selectedNode.label}
       </button>}
-      <div className="min-h-0 flex-1">{graph ? <WorkflowCanvas key={recordingId} graph={graph} recordingId={recordingId}
-        onNodeSelect={node => { setSelectedNode(node); }} onNodeDoubleClick={openNode} /> : <p>No invocations were recorded.</p>}</div>
+      {graph ? <ReplayPanel key={recordingId} recording={recording} graph={graph}>{replay =>
+        <div className="min-h-0 flex-1"><WorkflowCanvas key={recordingId} graph={graph} recordingId={recordingId} replay={replay}
+          onNodeSelect={node => { setSelectedNode(node); }} onNodeDoubleClick={openNode} /></div>}
+      </ReplayPanel> : <p>No invocations were recorded.</p>}
     </>}
   </div>;
 }
