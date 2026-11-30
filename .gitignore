@@ -23,3 +23,7 @@ venv/
 
 # Codeflow local data
 .codeflow/
+
+# Build output
+coverage/
+.ruff_cache/
