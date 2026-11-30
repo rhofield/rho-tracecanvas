@@ -1,9 +1,8 @@
 import { RecordingCanvas } from "./canvas/RecordingCanvas";
-import { useWorkspaces } from "./api/workspaces";
+import { WorkspaceExplorer } from "./explorer/WorkspaceExplorer";
 import { useLayoutStore } from "./stores/layout";
 import { NodeInspector } from "./inspector/NodeInspector";
 import { SymbolDocsProvider } from "./analysis/SymbolDocs";
-import { SymbolBrowser } from "./inspector/SymbolBrowser";
 import { StaleSourceBanner } from "./analysis/StaleSourceBanner";
 
 function Panel({ title, children }: { title: string; children?: React.ReactNode }) {
@@ -14,23 +13,6 @@ function Panel({ title, children }: { title: string; children?: React.ReactNode 
       </h2>
       <div className="flex-1 overflow-auto p-3 text-sm text-zinc-300">{children}</div>
     </section>
-  );
-}
-
-function WorkspaceSummary() {
-  const { data, isPending, isError } = useWorkspaces();
-  if (isPending) return <p>Loading workspace…</p>;
-  if (isError) return <p className="text-red-400">Cannot reach the Codeflow server.</p>;
-  const workspace = data[0];
-  if (!workspace) return <p>No workspace open.</p>;
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="font-medium text-zinc-100">{workspace.name}</p>
-      <p className="truncate text-xs text-zinc-500" title={workspace.root}>
-        {workspace.root}
-      </p>
-      <SymbolBrowser workspaceId={workspace.id} />
-    </div>
   );
 }
 
@@ -54,7 +36,7 @@ export function App() {
       >
         <div className="border-r border-zinc-800">
           <Panel title="Explorer">
-            <WorkspaceSummary />
+            <WorkspaceExplorer />
           </Panel>
         </div>
         <Panel title="Canvas"><StaleSourceBanner /><SymbolDocsProvider><RecordingCanvas /></SymbolDocsProvider></Panel>
