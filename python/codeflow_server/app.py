@@ -1,0 +1,37 @@
+"""FastAPI application factory."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from codeflow_server import __version__
+from codeflow_server.api import workspaces
+from codeflow_server.workspaces import WorkspaceRegistry
+
+# Repo checkout layout: python/codeflow_server/app.py -> apps/web/dist
+_DEFAULT_WEB_DIST = Path(__file__).resolve().parents[2] / "apps" / "web" / "dist"
+
+
+def web_dist_dir() -> Path:
+    return Path(os.environ.get("CODEFLOW_WEB_DIST", _DEFAULT_WEB_DIST))
+
+
+def create_app(registry: WorkspaceRegistry | None = None, web_dist: Path | None = None) -> FastAPI:
+    app = FastAPI(title="Codeflow", version=__version__)
+    app.state.workspaces = registry or WorkspaceRegistry()
+
+    @app.get("/api/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok", "version": __version__}
+
+    app.include_router(workspaces.router, prefix="/api")
+
+    dist = web_dist or web_dist_dir()
+    if (dist / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=dist, html=True), name="web")
+
+    return app
