@@ -27,3 +27,4 @@ venv/
 # Build output
 coverage/
 .ruff_cache/
+*.tsbuildinfo

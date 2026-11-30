@@ -15,7 +15,7 @@ See `codeflow-implementation-plan.md` for the full plan.
 
 ## Setup
 
-Requires Node 20+, Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+Requires Node 20+ with npm 11+ (`npm install -g npm@11`; npm 10 crashes resolving Vitest's peer dependencies), Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 npm install
@@ -23,3 +23,5 @@ uv sync
 ```
 
 Run the Python tests with `uv run pytest` and the JavaScript checks with `npm test`.
+
+Start the frontend dev server with `npm run dev` (it proxies `/api` to the local server on port 7420).
