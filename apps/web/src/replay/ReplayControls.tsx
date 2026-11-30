@@ -12,6 +12,9 @@ export function ReplayControls({ state, dispatch, run }: { state: ReplayState; d
   const hasException = state.timeline.events.some(event => event.type === "exception");
   return <div role="toolbar" aria-label="Replay controls" className="flex flex-wrap items-center gap-1 text-zinc-200">
     <button type="button" className={button} onClick={() => dispatch({ type: "restart" })} disabled={state.cursor === 0}>Restart</button>
+    <button type="button" className={button} onClick={() => dispatch({ type: "stepBackOut" })} disabled={state.cursor === 0}>Back out</button>
+    <button type="button" className={button} onClick={() => dispatch({ type: "stepBackOver" })} disabled={state.cursor === 0}>Back over</button>
+    <button type="button" className={button} onClick={() => dispatch({ type: "stepBackward" })} disabled={state.cursor === 0}>Step back</button>
     {state.playing
       ? <button type="button" className={button} onClick={() => dispatch({ type: "pause" })}>Pause</button>
       : <button type="button" className={button} onClick={() => dispatch({ type: "play" })} disabled={!total}>{end && total ? "Replay" : "Play"}</button>}
