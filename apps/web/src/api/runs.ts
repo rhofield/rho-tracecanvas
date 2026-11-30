@@ -67,3 +67,33 @@ export function useCancelRun() {
     onSettled: run => client.invalidateQueries({ queryKey: ["runs", run?.workspaceId] }),
   });
 }
+
+export interface StorageSummary {
+  runs: number;
+  bytes: number;
+  policy: { maxRunsPerWorkspace: number; maxTotalMb: number; maxAgeDays: number };
+}
+
+export function useStorageSummary(workspaceId: string | undefined) {
+  return useQuery({
+    queryKey: ["runs", workspaceId, "storage"],
+    queryFn: async () => json<StorageSummary>(await fetch(`/api/runs/storage?workspace_id=${encodeURIComponent(workspaceId!)}`), "load storage use"),
+    enabled: Boolean(workspaceId),
+  });
+}
+
+/** Delete one recording, or every finished recording of the workspace when `runId` is omitted. */
+export function useDeleteRuns(workspaceId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (runId?: string) => {
+      const url = runId ? `/api/runs/${encodeURIComponent(runId)}` : `/api/runs?workspace_id=${encodeURIComponent(workspaceId)}`;
+      const response = await fetch(url, { method: "DELETE" });
+      if (!response.ok && response.status !== 404) {
+        const detail = await response.json().then(b => b?.detail, () => undefined);
+        throw new Error(typeof detail === "string" ? detail : `Failed to delete (${response.status}).`);
+      }
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["runs", workspaceId] }),
+  });
+}

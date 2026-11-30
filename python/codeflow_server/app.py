@@ -12,6 +12,7 @@ from codeflow_server import __version__
 from codeflow_server.analysis.cache import IndexCache
 from codeflow_server.api import runs, workspaces
 from codeflow_server.services.runs import DEFAULT_TIMEOUT_S, RunService
+from codeflow_server.storage.retention import RetentionPolicy
 from codeflow_server.storage.runs import RunStore, default_codeflow_home
 from codeflow_server.workspaces import WorkspaceRegistry
 
@@ -28,13 +29,16 @@ def create_app(
     web_dist: Path | None = None,
     data_dir: Path | None = None,
     run_timeout_s: float = DEFAULT_TIMEOUT_S,
+    retention: RetentionPolicy | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Codeflow", version=__version__)
     app.state.workspaces = registry or WorkspaceRegistry()
     app.state.symbol_indexes = IndexCache()
     app.state.test_listings = {}
     app.state.runs = RunService(
-        RunStore((data_dir or default_codeflow_home()) / "runs"), default_timeout_s=run_timeout_s
+        RunStore((data_dir or default_codeflow_home()) / "runs"),
+        default_timeout_s=run_timeout_s,
+        retention=retention,
     )
 
     @app.get("/api/health")

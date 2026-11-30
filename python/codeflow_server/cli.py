@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from codeflow_server import __version__
 from codeflow_server.app import create_app, web_dist_dir
 from codeflow_server.services.runs import DEFAULT_TIMEOUT_S
+from codeflow_server.storage.retention import RetentionPolicy
 from codeflow_server.workspaces import WorkspaceRegistry
 
 DEFAULT_HOST = "127.0.0.1"
@@ -37,6 +38,28 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SECONDS",
         help=f"Stop a recording after this long (default: {DEFAULT_TIMEOUT_S:g}).",
     )
+    defaults = RetentionPolicy()
+    open_cmd.add_argument(
+        "--keep-runs",
+        type=int,
+        default=defaults.max_runs_per_workspace,
+        metavar="N",
+        help="Keep at most N recordings per workspace; 0 keeps all (default: %(default)s).",
+    )
+    open_cmd.add_argument(
+        "--max-history-mb",
+        type=int,
+        default=defaults.max_total_mb,
+        metavar="MB",
+        help="Cap on all stored recordings; 0 for no cap (default: %(default)s).",
+    )
+    open_cmd.add_argument(
+        "--max-age-days",
+        type=int,
+        default=defaults.max_age_days,
+        metavar="DAYS",
+        help="Delete recordings older than this; 0 keeps them (default: %(default)s).",
+    )
     open_cmd.add_argument("--host", default=DEFAULT_HOST)
     open_cmd.add_argument("--port", type=int, default=DEFAULT_PORT)
     open_cmd.add_argument("--no-browser", action="store_true", help="Do not open a browser.")
@@ -50,6 +73,7 @@ def run_open(
     open_browser: bool,
     trust: bool = False,
     run_timeout_s: float = DEFAULT_TIMEOUT_S,
+    retention: RetentionPolicy | None = None,
 ) -> int:
     import uvicorn
 
@@ -69,7 +93,7 @@ def run_open(
     if open_browser:
         threading.Timer(1.0, webbrowser.open, args=(url,)).start()
 
-    app = create_app(registry, run_timeout_s=run_timeout_s)
+    app = create_app(registry, run_timeout_s=run_timeout_s, retention=retention)
     uvicorn.run(app, host=host, port=port, log_level="warning")
     return 0
 
@@ -77,8 +101,19 @@ def run_open(
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "open":
+        retention = RetentionPolicy(
+            max_runs_per_workspace=args.keep_runs,
+            max_total_mb=args.max_history_mb,
+            max_age_days=args.max_age_days,
+        )
         return run_open(
-            args.path, args.host, args.port, not args.no_browser, args.trust, args.run_timeout
+            args.path,
+            args.host,
+            args.port,
+            not args.no_browser,
+            args.trust,
+            args.run_timeout,
+            retention,
         )
     return 1  # unreachable: argparse enforces a command
 

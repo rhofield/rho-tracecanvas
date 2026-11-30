@@ -105,6 +105,11 @@ class RunStore:
             raise RunNotFound(run_id)
         return path
 
+    def size(self, run_id: str) -> int:
+        """Bytes the run occupies on disk."""
+        directory = self.run_dir(run_id)
+        return sum(f.stat().st_size for f in directory.rglob("*") if f.is_file())
+
     def delete(self, run_id: str) -> None:
         directory = self.run_dir(run_id)
         if not directory.is_dir():
