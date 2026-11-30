@@ -85,3 +85,14 @@ it("passes replay node state to nodes without re-laying out", async () => {
   expect(node.data.current).toBe(true);
   expect(layoutWorkflow).toHaveBeenCalledTimes(1);
 });
+
+it("marks traversed edges and animates only the latest transition", async () => {
+  vi.mocked(layoutWorkflow).mockResolvedValue(new Map([["a", { x: 0, y: 0 }], ["b", { x: 300, y: 0 }], ["c", { x: 600, y: 0 }]]));
+  const g = graph();
+  g.nodes.push({ ...g.nodes[0], id: "b" }, { ...g.nodes[0], id: "c" });
+  g.edges.push({ id: "a->b", type: "next", source: "a", target: "b", count: 1, eventIds: ["e1"] }, { id: "b->c", type: "next", source: "b", target: "c", count: 1, eventIds: ["e2"] });
+  render(<WorkflowCanvas recordingId="run" graph={g} replay={{ nodes: new Map(), traversedEdgeIds: new Set(["a->b", "b->c"]), latestEdgeId: "b->c" }} />);
+  await screen.findByTestId("flow");
+  const edges = (flow.render.mock.lastCall![0] as unknown as { edges: { id: string; animated: boolean; data: { traversed: boolean; latest: boolean } }[] }).edges;
+  expect(edges.map(e => [e.id, e.animated, e.data.traversed, e.data.latest])).toEqual([["a->b", false, true, false], ["b->c", true, true, true]]);
+});
