@@ -119,6 +119,7 @@ def run_test(
     timeout: float | None = 300.0,
     env: Mapping[str, str] | None = None,
     run_id: str | None = None,
+    extra_args: Sequence[str] = (),
 ) -> TestRunResult:
     """Run exactly one pytest node id with recording enabled (TRACE-02)."""
     if not node_id or node_id.startswith("-") or "\n" in node_id:
@@ -132,6 +133,7 @@ def run_test(
             "--codeflow-record",
             f"--codeflow-output={output_dir}",
             *([f"--codeflow-run-id={run_id}"] if run_id else []),
+            *extra_args,
             "-q",
             "--",
             node_id,
