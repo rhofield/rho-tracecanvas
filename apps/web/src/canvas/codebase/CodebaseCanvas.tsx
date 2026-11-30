@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { Handle, MarkerType, Position, ReactFlow, useReactFlow, type Edge, type Node } from "@xyflow/react";
+import { Handle, MarkerType, Position, ReactFlow, useReactFlow, type Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useImportGraph, useStaticCalls } from "../../api/codebase";
 import { useStaticIndex } from "../../api/symbols";
@@ -8,6 +8,7 @@ import { useLayoutStore } from "../../stores/layout";
 import { ViewportTools } from "../ViewportTools";
 import { projectCodebase, type ModuleGraphNode, type SymbolGraphNode } from "./codebaseGraph";
 import { layoutCodebase, type CodebaseLayout } from "./layout";
+import { RoutedEdge, type RoutedFlowEdge } from "../edges/RoutedEdge";
 import { keepAnchored, type Point } from "../viewport/anchor";
 import "./codebase.css";
 
@@ -30,14 +31,15 @@ function ModuleNode({ data }: { data: ModuleFlowNode["data"] }) {
 function SymbolNode({ data }: { data: SymbolFlowNode["data"] }) {
   const { symbol } = data.node;
   return <div className={`codebase-symbol${data.selected ? " codebase-symbol--selected" : ""}`} title={symbol.signature ?? symbol.qualifiedName}>
-    <Handle type="target" position={Position.Top} isConnectable={false} />
+    <Handle type="target" position={Position.Left} isConnectable={false} />
     <span className="codebase-symbol__icon" aria-hidden="true">{symbol.kind === "class" ? "C" : "ƒ"}</span>
     <span className="codebase-symbol__name">{data.node.label}</span>
-    <Handle type="source" position={Position.Bottom} isConnectable={false} />
+    <Handle type="source" position={Position.Right} isConnectable={false} />
   </div>;
 }
 
 const nodeTypes = { module: ModuleNode, symbol: SymbolNode };
+const edgeTypes = { routed: RoutedEdge };
 
 /**
  * Opening or closing a module rearranges the canvas; keep that module's header
@@ -48,7 +50,7 @@ function KeepAnchored({ layout, anchor }: { layout: CodebaseLayout; anchor: Muta
   useLayoutEffect(() => {
     const pending = anchor.current;
     anchor.current = undefined;
-    const after = pending && layout.get(pending.id);
+    const after = pending && layout.boxes.get(pending.id);
     if (pending && after) void setViewport(keepAnchored(getViewport(), pending.at, after));
   }, [layout, anchor, getViewport, setViewport]);
   return null;
@@ -86,20 +88,21 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
     return next;
   }), []);
   const nodes = useMemo<(ModuleFlowNode | SymbolFlowNode)[]>(() => !drawn || !positions ? [] : drawn.nodes.flatMap((node): (ModuleFlowNode | SymbolFlowNode)[] => {
-    const box = positions.get(node.id);
+    const box = positions.boxes.get(node.id);
     if (!box) return [];
     const common = { id: node.id, position: { x: box.x, y: box.y }, width: box.width, height: box.height, draggable: false, connectable: false };
     return node.kind === "module"
       ? [{ ...common, type: "module" as const, data: { module: node, onToggle: () => { anchor.current = { id: node.id, at: { x: box.x, y: box.y } }; toggle(node.path); } }, style: { width: box.width, height: box.height } }]
       : [{ ...common, type: "symbol" as const, parentId: node.parentId, extent: "parent" as const, data: { node, selected: node.id === selectedId } }];
   }), [drawn, positions, selectedId, toggle]);
-  const edges = useMemo<Edge[]>(() => (drawn?.edges ?? []).map(edge => ({
-    id: edge.id, source: edge.source, target: edge.target, zIndex: 1,
+  const edges = useMemo<RoutedFlowEdge[]>(() => (drawn?.edges ?? []).map(edge => ({
+    id: edge.id, type: "routed" as const, source: edge.source, target: edge.target, zIndex: 1,
+    data: { route: positions?.routes.get(edge.id) },
     className: `codebase-edge codebase-edge--${edge.kind}`,
     markerEnd: { type: MarkerType.ArrowClosed },
     label: edge.kind === "call" && edge.count > 1 ? `×${edge.count}` : undefined,
     ariaLabel: edge.kind === "import" ? `${edge.source} imports ${edge.target}` : `${edge.source} calls ${edge.target} (statically inferred)`,
-  })), [drawn]);
+  })), [drawn, positions]);
 
   if (!workspaceId) return <p>Open a workspace to see its codebase.</p>;
   const failed = imports.error ?? calls.error ?? index.error;
@@ -111,7 +114,7 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   return <div className="flex h-full min-h-0 flex-col gap-2">
     <p className="text-xs text-zinc-400">Click a module to show its functions. Dashed lines are imports; solid lines are calls found by reading the source.</p>
     <div className="min-h-80 flex-1" aria-label="Codebase canvas">
-      <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.1}
+      <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView minZoom={0.1}
         nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
         zoomOnDoubleClick={false} onlyRenderVisibleElements={nodes.length > 200}
         onNodeClick={(_, node) => {
