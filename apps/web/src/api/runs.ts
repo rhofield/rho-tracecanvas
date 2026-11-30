@@ -57,3 +57,13 @@ export async function fetchTrace(runId: string): Promise<string> {
   if (!response.ok) throw new Error(response.status === 404 ? "This run has no recording." : `Failed to load the recording (${response.status}).`);
   return response.text();
 }
+
+/** Stop a queued or running recording. */
+export function useCancelRun() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (runId: string) =>
+      json<RunRecord>(await fetch(`/api/runs/${encodeURIComponent(runId)}/cancel`, { method: "POST" }), "cancel the run"),
+    onSettled: run => client.invalidateQueries({ queryKey: ["runs", run?.workspaceId] }),
+  });
+}

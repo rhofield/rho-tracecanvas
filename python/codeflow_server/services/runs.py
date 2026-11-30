@@ -6,6 +6,7 @@ interpreter, through the agent's ``run_test``. Only trusted workspaces may run.
 
 from __future__ import annotations
 
+import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -24,9 +25,16 @@ def _tail(text: str, lines: int = OUTPUT_TAIL_LINES) -> str | None:
     return "\n".join(kept) or None
 
 
+class RunAlreadyFinished(RuntimeError):
+    pass
+
+
 class RunService:
-    def __init__(self, store: RunStore) -> None:
+    def __init__(self, store: RunStore, default_timeout_s: float = DEFAULT_TIMEOUT_S) -> None:
         self.store = store
+        self.default_timeout_s = default_timeout_s
+        self._cancels: dict[str, threading.Event] = {}
+        self._lock = threading.Lock()
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="codeflow-run")
         self._recover_interrupted()
 
@@ -44,7 +52,7 @@ class RunService:
                 )
 
     def start(
-        self, workspace: Workspace, test_id: str, timeout_s: float = DEFAULT_TIMEOUT_S
+        self, workspace: Workspace, test_id: str, timeout_s: float | None = None
     ) -> RunRecord:
         if not test_id or test_id.startswith("-") or "\n" in test_id:
             raise ValueError(f"Invalid test node id: {test_id!r}")
@@ -57,12 +65,51 @@ class RunService:
                 created_at=time.time(),
             )
         )
-        self._executor.submit(self._execute, workspace, record, timeout_s)
+        cancel = threading.Event()
+        with self._lock:
+            self._cancels[record.id] = cancel
+        timeout = timeout_s if timeout_s is not None else self.default_timeout_s
+        self._executor.submit(self._execute, workspace, record, timeout, cancel)
         return record
 
-    def _execute(self, workspace: Workspace, record: RunRecord, timeout_s: float) -> None:
-        started = time.time()
-        self.store.save(record.model_copy(update={"state": "running", "started_at": started}))
+    def cancel(self, run_id: str) -> RunRecord:
+        """Stop a queued or running run; pytest is interrupted, then killed if it lingers."""
+        with self._lock:
+            event = self._cancels.get(run_id)
+            record = self.store.get(run_id)
+            if event is None or record.state not in ACTIVE_STATES:
+                raise RunAlreadyFinished(run_id)
+            event.set()
+            if record.state == "queued":
+                # Never started: final now. The worker skips it when its turn comes.
+                record = self.store.save(
+                    record.model_copy(update={"state": "cancelled", "finished_at": time.time()})
+                )
+                self._cancels.pop(run_id, None)
+        return record
+
+    def _execute(
+        self, workspace: Workspace, record: RunRecord, timeout_s: float, cancel: threading.Event
+    ) -> None:
+        with self._lock:
+            if cancel.is_set():
+                return
+            started = time.time()
+            self.store.save(record.model_copy(update={"state": "running", "started_at": started}))
+        try:
+            self._record(workspace, record, timeout_s, cancel, started)
+        finally:
+            with self._lock:
+                self._cancels.pop(record.id, None)
+
+    def _record(
+        self,
+        workspace: Workspace,
+        record: RunRecord,
+        timeout_s: float,
+        cancel: threading.Event,
+        started: float,
+    ) -> None:
         out_dir = self.store.run_dir(record.id)
         try:
             result = run_test(
@@ -73,6 +120,7 @@ class RunService:
                 timeout=timeout_s,
                 run_id=record.id,
                 extra_args=[f"--codeflow-workspace-id={workspace.id}"],
+                cancel=cancel,
             )
         except Exception as exc:  # the run must always end in a final state
             self.store.save(
@@ -87,6 +135,9 @@ class RunService:
             )
             return
         trace = result.trace_path
+        message = None if result.outcome == "passed" else _tail(result.process.output)
+        if result.outcome == "timeout":
+            message = f"Stopped after the {timeout_s:g} s timeout.\n{message or ''}".strip()
         self.store.save(
             record.model_copy(
                 update={
@@ -97,7 +148,7 @@ class RunService:
                     "has_trace": trace is not None,
                     "trace_bytes": trace.stat().st_size if trace else 0,
                     "exit_code": result.process.exit_code,
-                    "message": None if result.outcome == "passed" else _tail(result.process.output),
+                    "message": message,
                 }
             )
         )

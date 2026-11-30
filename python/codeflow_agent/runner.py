@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -27,6 +29,7 @@ class PytestResult:
     stderr: str
     duration_s: float
     timed_out: bool = False
+    cancelled: bool = False
 
     @property
     def output(self) -> str:
@@ -49,33 +52,83 @@ def pytest_env(extra: Mapping[str, str] | None = None) -> dict[str, str]:
     return env
 
 
+# After an interrupt, pytest gets this long to finish writing results and traces.
+INTERRUPT_GRACE_S = 5.0
+_POLL_S = 0.1
+
+
+def _signal_group(proc: subprocess.Popen[str], sig: int) -> None:
+    """Signal pytest and any processes it started (they share its session)."""
+    try:
+        if os.name == "posix":
+            os.killpg(proc.pid, sig)
+        elif sig == signal.SIGINT:
+            proc.send_signal(signal.CTRL_BREAK_EVENT)  # type: ignore[attr-defined]
+        else:
+            proc.kill()
+    except (ProcessLookupError, PermissionError, OSError):
+        pass
+
+
+def _stop(proc: subprocess.Popen[str], grace_s: float) -> tuple[str, str]:
+    """Interrupt like Ctrl-C so pytest can save a partial trace, then kill what is left."""
+    _signal_group(proc, signal.SIGINT)
+    try:
+        return proc.communicate(timeout=grace_s)
+    except subprocess.TimeoutExpired:
+        _signal_group(proc, signal.SIGKILL if os.name == "posix" else signal.SIGTERM)
+        return proc.communicate()
+
+
 def run_pytest(
     project_root: Path,
     args: Sequence[str],
     python: str = sys.executable,
     timeout: float | None = None,
     env: Mapping[str, str] | None = None,
+    cancel: threading.Event | None = None,
+    grace_s: float = INTERRUPT_GRACE_S,
 ) -> PytestResult:
+    """Run pytest; stop it when ``timeout`` seconds pass or ``cancel`` is set."""
     start = time.monotonic()
+    proc = subprocess.Popen(
+        pytest_command(python, args),
+        cwd=project_root,
+        env=pytest_env(env),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=os.name == "posix",
+        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+    )
+    stdout, stderr = "", ""
+    timed_out = cancelled = False
     try:
-        proc = subprocess.run(
-            pytest_command(python, args),
-            cwd=project_root,
-            env=pytest_env(env),
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        return PytestResult(
-            exit_code=None,
-            stdout=_text(exc.stdout),
-            stderr=_text(exc.stderr),
-            duration_s=time.monotonic() - start,
-            timed_out=True,
-        )
-    return PytestResult(proc.returncode, proc.stdout, proc.stderr, time.monotonic() - start)
+        while True:
+            try:
+                stdout, stderr = proc.communicate(timeout=_POLL_S)
+                break
+            except subprocess.TimeoutExpired:
+                if cancel is not None and cancel.is_set():
+                    cancelled = True
+                elif timeout is not None and time.monotonic() - start >= timeout:
+                    timed_out = True
+                else:
+                    continue
+                stdout, stderr = _stop(proc, grace_s)
+                break
+    except BaseException:
+        _signal_group(proc, signal.SIGKILL if os.name == "posix" else signal.SIGTERM)
+        proc.wait()
+        raise
+    return PytestResult(
+        exit_code=None if (timed_out or cancelled) else proc.returncode,
+        stdout=_text(stdout),
+        stderr=_text(stderr),
+        duration_s=time.monotonic() - start,
+        timed_out=timed_out,
+        cancelled=cancelled,
+    )
 
 
 def _text(value: str | bytes | None) -> str:
@@ -84,7 +137,7 @@ def _text(value: str | bytes | None) -> str:
     return value.decode(errors="replace") if isinstance(value, bytes) else value
 
 
-TestOutcome = str  # "passed" | "failed" | "skipped" | "error" | "timeout" | "not_run"
+TestOutcome = str  # passed | failed | skipped | error | timeout | cancelled | not_run
 
 
 @dataclass(frozen=True)
@@ -120,6 +173,7 @@ def run_test(
     env: Mapping[str, str] | None = None,
     run_id: str | None = None,
     extra_args: Sequence[str] = (),
+    cancel: threading.Event | None = None,
 ) -> TestRunResult:
     """Run exactly one pytest node id with recording enabled (TRACE-02)."""
     if not node_id or node_id.startswith("-") or "\n" in node_id:
@@ -141,6 +195,7 @@ def run_test(
         python=python,
         timeout=timeout,
         env=env,
+        cancel=cancel,
     )
     phases: dict[str, dict[str, object]] = {}
     result_file = output_dir / RESULT_FILE
@@ -149,7 +204,12 @@ def run_test(
         for test in payload["tests"]:
             if test["nodeId"] == node_id:
                 phases = test["phases"]
-    outcome = "timeout" if process.timed_out else _outcome(phases)
+    if process.cancelled:
+        outcome = "cancelled"
+    elif process.timed_out:
+        outcome = "timeout"
+    else:
+        outcome = _outcome(phases)
     trace = output_dir / TRACE_FILE
     return TestRunResult(
         node_id, outcome, output_dir, process, phases, trace if trace.exists() else None
