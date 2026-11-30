@@ -11,7 +11,7 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 const tree = treeFromEvents([["call", "test"], ["call", "a"], ["return", "a"], ["call", "b"], ["return", "b"], ["return", "test"]]);
-const recording: Recording = { run: { id: "run", testId: "t", workspaceId: "w", startTimeNs: "0", status: "passed" }, tree, snapshots: new TraceSnapshotSource("test") };
+const recording: Recording = { run: { id: "run", testId: "t", workspaceId: "w", startTimeNs: "0", status: "passed" }, tree, snapshots: new TraceSnapshotSource("test"), sources: new Map() };
 const graph = projectWorkflow(tree, "test");
 const renderPanel = () => render(<ReplayPanel recording={recording} graph={graph}>{replay =>
   <ul>{graph.nodes.map(node => <li key={node.id}>{node.label.replace("sym:", "")}:{replay.nodes.get(node.id)?.state}</li>)}</ul>}</ReplayPanel>);

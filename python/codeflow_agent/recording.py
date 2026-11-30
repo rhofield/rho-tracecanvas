@@ -19,7 +19,13 @@ from typing import Any
 
 import pytest
 
-from codeflow_agent.contracts import ExecutionRun, RunStatus, TraceHeader, write_trace
+from codeflow_agent.contracts import (
+    ExecutionRun,
+    RunStatus,
+    SourceRecord,
+    TraceHeader,
+    write_trace,
+)
 from codeflow_agent.serialization import Snapshotter
 from codeflow_agent.serialization.redaction import DEFAULT_REDACTION, RedactionRules
 from codeflow_agent.tracing.recorder import (
@@ -113,8 +119,9 @@ class TestRecording:
             }
         if self.xfail:
             metadata["xfail"] = True
+        sources = source_records(self.recorder.source_files) if self.recorder else []
         if self.recorder is not None:
-            metadata["sources"] = source_hashes(self.recorder.source_files)
+            metadata["sources"] = {s.path: s.sha256 for s in sources}
         header = TraceHeader(
             run=ExecutionRun(
                 id=self.run_id,
@@ -130,7 +137,7 @@ class TestRecording:
         # Write then rename, so readers never see a partial trace.
         target = self.output_dir / TRACE_FILE
         partial = target.with_suffix(".partial")
-        write_trace(partial, header, records)
+        write_trace(partial, header, [*sources, *records])
         os.replace(partial, target)
 
     def _status(self, failure: str | None) -> RunStatus:
@@ -152,16 +159,32 @@ def _agent_version() -> str:
     return __version__
 
 
-def source_hashes(files: dict[str, str]) -> dict[str, str]:
-    """SHA-256 of each recorded source file, so viewers can tell when it changed (STATIC-08).
+# Embedded source is capped so a trace of a huge project stays a reasonable size.
+MAX_SOURCE_FILE_BYTES = 1024 * 1024
+MAX_SOURCE_TOTAL_BYTES = 8 * 1024 * 1024
 
-    Hashed when the run finishes; a file edited while the test ran is attributed
-    its final contents.
+
+def source_records(files: dict[str, str]) -> list[SourceRecord]:
+    """Hash and text of each recorded source file (STATIC-08).
+
+    Read when the run finishes, so a file edited while the test ran is
+    attributed its final contents. Files over the size caps keep their hash but
+    not their text.
     """
-    hashes: dict[str, str] = {}
+    records: list[SourceRecord] = []
+    total = 0
     for relative, filename in sorted(files.items()):
         try:
-            hashes[relative] = hashlib.sha256(Path(filename).read_bytes()).hexdigest()
+            data = Path(filename).read_bytes()
         except OSError:
             continue
-    return hashes
+        embed = len(data) <= MAX_SOURCE_FILE_BYTES and total + len(data) <= MAX_SOURCE_TOTAL_BYTES
+        total += len(data) if embed else 0
+        records.append(
+            SourceRecord(
+                path=relative,
+                sha256=hashlib.sha256(data).hexdigest(),
+                content=data.decode("utf-8", errors="replace") if embed else None,
+            )
+        )
+    return records
