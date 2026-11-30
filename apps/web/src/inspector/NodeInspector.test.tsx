@@ -1,0 +1,42 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, it } from "vitest";
+import { parseRecording } from "../canvas/recording";
+import { traceFromCalls } from "../canvas/graph/testTrace";
+import { projectWorkflow } from "../canvas/graph/projection";
+import { useInspectionStore } from "../stores/inspection";
+import { NodeInspector } from "./NodeInspector";
+
+afterEach(() => { cleanup(); useInspectionStore.setState({ recording: undefined, node: undefined }); });
+
+const snapshot = (id: string, value: unknown) =>
+  ({ kind: "snapshot", snapshot: { id, type: "x", representation: "", encoding: "json", value, truncated: false, redacted: false } });
+
+function inspect(extra: unknown[], patch: Record<string, unknown> = {}) {
+  const lines = traceFromCalls([{ id: "root", fn: "test" }, { id: "child", fn: "work", parent: "root" }]) as { kind: string; invocation?: Record<string, unknown> }[];
+  for (const line of lines) if (line.invocation?.id === "child") Object.assign(line.invocation, patch);
+  const recording = parseRecording([...lines, ...extra].map(line => JSON.stringify(line)).join("\n"));
+  const node = projectWorkflow(recording.tree, "root").nodes.find(n => n.label === "work")!;
+  useInspectionStore.setState({ recording, node });
+  render(<QueryClientProvider client={new QueryClient()}><NodeInspector /></QueryClientProvider>);
+}
+
+it("prompts for a selection", () => {
+  render(<NodeInspector />);
+  expect(screen.getByText("Select a node to inspect it.")).toBeTruthy();
+});
+
+it("loads the selected invocation's arguments and return value", async () => {
+  inspect([
+    snapshot("in", { type: "arguments", kind: "arguments", fields: { qty: { type: "int", value: 3 } } }),
+    snapshot("out", { type: "str", value: "done" }),
+  ], { inputSnapshotId: "in", outputSnapshotId: "out" });
+  expect(await screen.findByText("3")).toBeTruthy();
+  expect(await screen.findByText('"done"')).toBeTruthy();
+});
+
+it("explains missing and unreadable values", async () => {
+  inspect([{ ...snapshot("in", null), snapshot: { id: "in" } }], { inputSnapshotId: "in" });
+  expect((await screen.findByRole("alert")).textContent).toMatch(/invalid snapshot record/);
+  expect(screen.getByText("The return value was not captured.")).toBeTruthy();
+});
