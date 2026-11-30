@@ -19,7 +19,10 @@ export type ReplayAction =
   | { type: "pause" }
   /** Advance one event during playback; stops at the end. */
   | { type: "tick" }
-  | { type: "restart" };
+  | { type: "restart" }
+  /** Move to just after the next recorded exception, wrapping to the first. */
+  | { type: "jumpToException" }
+  | { type: "jumpToEnd" };
 
 export function createReplayState(runId: string, timeline: ReplayTimeline, cursor = 0): ReplayState {
   const at = clampCursor(timeline, cursor);
@@ -53,6 +56,15 @@ export function replayReducer(state: ReplayState, action: ReplayAction): ReplayS
     }
     case "restart":
       return pause(moveTo(state, 0));
+    case "jumpToException": {
+      const { events } = state.timeline;
+      const isException = (i: number) => events[i].type === "exception";
+      let index = events.findIndex((_, i) => i >= state.cursor && isException(i));
+      if (index < 0) index = events.findIndex((_, i) => isException(i));
+      return index < 0 ? state : pause(moveTo(state, index + 1));
+    }
+    case "jumpToEnd":
+      return pause(moveTo(state, state.timeline.events.length));
   }
 }
 
