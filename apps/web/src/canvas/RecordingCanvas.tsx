@@ -6,13 +6,16 @@ import { pathToRoot } from "./graph/invocationTree";
 import { ScopeNavigation } from "./ScopeNavigation";
 import { WorkflowCanvas } from "./WorkflowCanvas";
 import { ReplayPanel } from "../replay/ReplayPanel";
+import { useInspectionStore } from "../stores/inspection";
 
 /** Local recordings are the source until recording retrieval endpoints are available. */
 export function RecordingCanvas() {
   const [recording, setRecording] = useState<Recording>();
   const [rootId, setRootId] = useState("");
   const [recordingId, setRecordingId] = useState("");
-  const [selectedNode, setSelectedNode] = useState<WorkflowNode>();
+  const [selectedNode, setSelected] = useState<WorkflowNode>();
+  const { select, setRecording: inspectRecording } = useInspectionStore();
+  function setSelectedNode(node: WorkflowNode | undefined) { setSelected(node); select(node); }
   const [pendingNode, setPendingNode] = useState<WorkflowNode>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -41,7 +44,7 @@ export function RecordingCanvas() {
         try {
           const result = parseRecording(await file.text());
           if (current !== request.current) return;
-          setRecording(result); setRootId(result.tree.roots[0]?.invocation.id ?? "");
+          setRecording(result); inspectRecording(result); setRootId(result.tree.roots[0]?.invocation.id ?? "");
           setRecordingId(`${result.run.id}:import:${current}`);
           setSelectedNode(undefined); setPendingNode(undefined);
         } catch (reason) {
