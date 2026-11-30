@@ -58,8 +58,8 @@ function SymbolDetail({ workspaceId, symbolId }: { workspaceId: string; symbolId
   </div>;
 }
 
-/** Find a definition by name and walk its static callers and callees. */
-export function SymbolBrowser({ workspaceId }: { workspaceId?: string }) {
+/** Find a definition by name and walk its static callers and callees; `children` shows while nothing is searched. */
+export function SymbolBrowser({ workspaceId, children }: { workspaceId?: string; children?: React.ReactNode }) {
   const [text, setText] = useState("");
   const index = useStaticIndex(workspaceId);
   const { history, open } = useNavStore();
@@ -76,5 +76,6 @@ export function SymbolBrowser({ workspaceId }: { workspaceId?: string }) {
     {text.trim() && index.data && (results.length === 0
       ? <p className="text-xs text-zinc-500">No matching definitions.</p>
       : <ul aria-label="Symbol results">{results.map(s => <SymbolButton key={s.id} symbol={s} detail={`${s.filePath}:${s.startLine}`} onOpen={open} />)}</ul>)}
+    {!text.trim() && children}
   </div>;
 }

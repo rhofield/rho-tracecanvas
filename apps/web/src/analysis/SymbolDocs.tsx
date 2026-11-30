@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo } from "react";
 import { useStaticIndex } from "../api/symbols";
-import { useWorkspaces } from "../api/workspaces";
+import { useActiveWorkspace } from "../api/workspaces";
 import { useInspectionStore } from "../stores/inspection";
 import type { Correlation } from "./correlate";
 
@@ -19,7 +19,7 @@ export function useSymbolDocs(symbolId: string) { return useContext(SymbolDocsCo
 
 /** Supplies canvas nodes with docs for the open recording from the workspace's static index. */
 export function SymbolDocsProvider({ children }: { children: React.ReactNode }) {
-  const workspaceId = useWorkspaces().data?.[0]?.id;
+  const workspaceId = useActiveWorkspace()?.id;
   const index = useStaticIndex(workspaceId).data;
   const recording = useInspectionStore(s => s.recording);
   const lookup = useMemo<DocsLookup>(() => {

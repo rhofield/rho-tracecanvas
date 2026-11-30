@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useWorkspaces } from "../api/workspaces";
+import { useActiveWorkspace } from "../api/workspaces";
 import { useInspectionStore } from "../stores/inspection";
 
 export interface SourceFileEntry { path: string; size: number; sha256: string; }
@@ -37,7 +37,7 @@ async function fetchSourceFiles(workspaceId: string): Promise<SourceFileEntry[]>
 
 /** Whether the open recording's source files still match the workspace. */
 export function useStaleness(): Staleness {
-  const workspaceId = useWorkspaces().data?.[0]?.id;
+  const workspaceId = useActiveWorkspace()?.id;
   const recording = useInspectionStore(s => s.recording);
   const recorded = recordedSources(recording?.run.metadata);
   const query = useQuery({
