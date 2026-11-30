@@ -4,6 +4,7 @@ import { useStaticIndex } from "../api/symbols";
 import { useSymbolNavigation } from "../stores/symbolNavigation";
 import { SymbolBrowser } from "../inspector/SymbolBrowser";
 import { TestExplorer } from "./TestExplorer";
+import { RunHistory, useOpenFinishedRun } from "../executions/RunHistory";
 import { buildModuleTree, isTestSymbol, type SymbolEntry, type TreeEntry } from "./moduleTree";
 
 const KIND_BADGE: Record<string, string> = { class: "C", function: "ƒ", method: "m" };
@@ -70,7 +71,8 @@ export function WorkspaceExplorer() {
   const workspace = useActiveWorkspace();
   const choose = useActiveWorkspaceId(s => s.choose);
   const closeSymbol = useSymbolNavigation(s => s.close);
-  const [tab, setTab] = useState<"tests" | "files">("tests");
+  const [tab, setTab] = useState<"tests" | "files" | "history">("tests");
+  useOpenFinishedRun(workspace?.id);
   if (isPending) return <p>Loading workspace…</p>;
   if (isError) return <p className="text-red-400">Cannot reach the Codeflow server.</p>;
   return <div className="flex flex-col gap-3">
@@ -84,13 +86,13 @@ export function WorkspaceExplorer() {
     <OpenFolder />
     {workspace && <>
       <div role="tablist" aria-label="Explorer view" className="flex gap-1 border-b border-zinc-800 text-xs">
-        {(["tests", "files"] as const).map(name => <button key={name} type="button" role="tab" aria-selected={tab === name}
+        {(["tests", "files", "history"] as const).map(name => <button key={name} type="button" role="tab" aria-selected={tab === name}
           onClick={() => setTab(name)}
           className={`px-2 py-1 capitalize ${tab === name ? "border-b-2 border-blue-400 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{name}</button>)}
       </div>
-      {tab === "tests"
-        ? <TestExplorer key={workspace.id} workspace={workspace} />
-        : <SymbolBrowser key={workspace.id} workspaceId={workspace.id}><ModuleTree workspaceId={workspace.id} /></SymbolBrowser>}
+      {tab === "tests" && <TestExplorer key={workspace.id} workspace={workspace} />}
+      {tab === "history" && <RunHistory workspaceId={workspace.id} />}
+      {tab === "files" && <SymbolBrowser key={workspace.id} workspaceId={workspace.id}><ModuleTree workspaceId={workspace.id} /></SymbolBrowser>}
     </>}
   </div>;
 }
