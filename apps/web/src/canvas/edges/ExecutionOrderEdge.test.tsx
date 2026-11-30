@@ -12,3 +12,10 @@ it("renders a directional Bezier connection with repeated execution count", () =
   expect(edge).toHaveBeenCalledWith(expect.objectContaining({ path: "M0,0 C30,0 30,20 60,20", markerEnd: "url(#arrow)", interactionWidth: 20 }));
   expect(screen.getByText("next ×3")).toBeTruthy();
 });
+it.each([
+  [{}, "#71717a", 1.5], [{ traversed: true }, "#a5b4fc", 2], [{ traversed: true, latest: true }, "#60a5fa", 2.5],
+])("highlights replay traversal %o", (replay, stroke, strokeWidth) => {
+  const props = { id: "a-b", source: "a", target: "b", sourceX: 0, sourceY: 0, targetX: 60, targetY: 20, sourcePosition: "right", targetPosition: "left", data: { ...replay, workflow: { id: "a-b", type: "next", source: "a", target: "b", count: 1, eventIds: [] } } } as Parameters<typeof ExecutionOrderEdge>[0];
+  render(<svg><ExecutionOrderEdge {...props} /></svg>);
+  expect(edge).toHaveBeenCalledWith(expect.objectContaining({ style: expect.objectContaining({ stroke, strokeWidth }) }));
+});
