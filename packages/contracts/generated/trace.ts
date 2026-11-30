@@ -1,9 +1,9 @@
 /* Generated from schemas/trace.v1.schema.json by scripts/generate-ts.mjs. Do not edit. */
 
 /**
- * One line of a Codeflow JSONL trace file, schema version 1.0.0. The first line is a TraceHeader; the rest are records tagged by kind.
+ * One line of a Codeflow JSONL trace file, schema version 1.1.0. The first line is a TraceHeader; the rest are records tagged by kind.
  */
-export type TraceLine = TraceHeader | SymbolRecord | InvocationRecord | EventRecord | SnapshotRecord;
+export type TraceLine = TraceHeader | SymbolRecord | InvocationRecord | EventRecord | SnapshotRecord | SourceRecord;
 
 export interface TraceHeader {
   kind: "header";
@@ -110,5 +110,17 @@ export interface ValueSnapshot {
   type: string;
   value?: unknown;
 }
+/**
+ * The text of a recorded source file as it was when the run finished.
+ *
+ * Lets viewers show the code that ran even after the workspace changes.
+ * ``content`` is omitted when the file was too large to embed.
+ */
+export interface SourceRecord {
+  content?: string;
+  kind: "source";
+  path: string;
+  sha256: string;
+}
 
-export const SCHEMA_VERSION = "1.0.0";
+export const SCHEMA_VERSION = "1.1.0";

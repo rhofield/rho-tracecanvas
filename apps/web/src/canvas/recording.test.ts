@@ -9,6 +9,12 @@ describe("recording import", () => {
     expect(result.tree.roots[0].children[0].symbol?.name).toBe("work");
     expect(result.run.testId).toBe("t");
   });
+  it("collects embedded source files by path", () => {
+    const source = JSON.stringify({ kind: "source", path: "m.py", sha256: "h", content: "x = 1\n" });
+    const result = parseRecording(`${recording()}\n${source}`);
+    expect(result.sources.get("m.py")).toEqual({ kind: "source", path: "m.py", sha256: "h", content: "x = 1\n" });
+    expect(() => parseRecording(`${recording()}\n{"kind":"source","path":"m.py"}`)).toThrow("Line");
+  });
   it("rejects malformed records and unsupported versions with useful errors", () => {
     expect(() => parseRecording('{"kind":"invocation"}')).toThrow("Line 1");
     expect(() => parseRecording(recording().replace('1.0.0', '2.0.0'))).toThrow("Unsupported");

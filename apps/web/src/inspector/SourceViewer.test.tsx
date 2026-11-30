@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Symbol as CodeSymbol } from "@codeflow/contracts";
 import type { MonacoSourceProps } from "./MonacoSource";
@@ -51,11 +51,31 @@ it("needs a symbol and a workspace", () => {
 
 it("notes when the file changed since the recording", async () => {
   const { useInspectionStore } = await import("../stores/inspection");
-  useInspectionStore.getState().setRecording({ run: { id: "run", metadata: { sources: { "orders/pricing.py": "old" } } } } as never);
+  useInspectionStore.getState().setRecording({ run: { id: "run", metadata: { sources: { "orders/pricing.py": "old" } } }, sources: new Map() } as never);
   vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () =>
     url.endsWith("/files") ? [{ path: "orders/pricing.py", size: 1, sha256: "new" }]
       : url === "/api/workspaces" ? [{ id: "ws 1", name: "w", root: "/w" }] : { path: "orders/pricing.py", content: "" } })));
   render(<QueryClientProvider client={new QueryClient()}><SourceViewer workspaceId="ws 1" symbol={symbol} /></QueryClientProvider>);
   expect((await screen.findByRole("note")).textContent).toBe("This file changed since the recording; showing the current version.");
+  useInspectionStore.getState().setRecording(undefined);
+});
+
+it("shows the recorded version of a changed file and can switch to the current one", async () => {
+  const { useInspectionStore } = await import("../stores/inspection");
+  const sources = new Map([["orders/pricing.py", { kind: "source", path: "orders/pricing.py", sha256: "old", content: "recorded = 1\n" }]]);
+  useInspectionStore.getState().setRecording({ run: { id: "run", metadata: { sources: { "orders/pricing.py": "old" } } }, sources } as never);
+  const fetch = vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () =>
+    url.endsWith("/files") ? [{ path: "orders/pricing.py", size: 1, sha256: "new" }]
+      : url === "/api/workspaces" ? [{ id: "ws 1", name: "w", root: "/w" }] : { path: "orders/pricing.py", content: "current = 2\n" } }));
+  vi.stubGlobal("fetch", fetch);
+  render(<QueryClientProvider client={new QueryClient()}><SourceViewer workspaceId="ws 1" symbol={symbol} markLine={5} /></QueryClientProvider>);
+
+  expect(JSON.parse((await screen.findByTestId("editor")).textContent!)).toMatchObject({ content: "recorded = 1\n", markLine: 5 });
+  expect((await screen.findByRole("note")).textContent).toContain("Showing the version recorded with this run");
+  expect(fetch).not.toHaveBeenCalledWith("/api/workspaces/ws%201/source?path=orders%2Fpricing.py");
+  fireEvent.click(screen.getByText("Show current version"));
+  expect(JSON.parse((await screen.findByText(/current = 2/)).textContent!).content).toBe("current = 2\n");
+  fireEvent.click(screen.getByText("Show recorded version"));
+  expect(JSON.parse((await screen.findByTestId("editor")).textContent!).content).toBe("recorded = 1\n");
   useInspectionStore.getState().setRecording(undefined);
 });

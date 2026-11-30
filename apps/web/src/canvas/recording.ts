@@ -1,4 +1,4 @@
-import type { TraceLine } from "@codeflow/contracts";
+import type { SourceRecord, TraceLine } from "@codeflow/contracts";
 import { validateTraceLine as validate } from "../api/traceSchema";
 import { buildInvocationTree } from "./graph/invocationTree";
 import { snapshotLineId, TraceSnapshotSource } from "../inspector/snapshots";
@@ -13,6 +13,8 @@ let imports = 0;
 export function parseRecording(text: string) {
   const lines: TraceLine[] = [];
   const snapshots = new TraceSnapshotSource(`import-${++imports}`);
+  // Source text the agent embedded, keyed by workspace-relative path.
+  const sources = new Map<string, SourceRecord>();
   for (const [index, raw] of text.split(/\r?\n/).entries()) {
     if (!raw.trim()) continue;
     const snapshotId = lines.length > 0 ? snapshotLineId(raw) : undefined;
@@ -23,6 +25,7 @@ export function parseRecording(text: string) {
     if (!validate(value)) throw new Error(`Line ${index + 1}: invalid trace record (${validate.errors?.[0]?.message}).`);
     if (lines.length === 0 && value.kind !== "header") throw new Error("Recording must start with a trace header.");
     if (value.kind === "snapshot") snapshots.addParsed(value);
+    else if (value.kind === "source") sources.set(value.path, value);
     else lines.push(value);
   }
   const header = lines[0];
@@ -34,7 +37,7 @@ export function parseRecording(text: string) {
     const runId = line.kind === "invocation" ? line.invocation.runId : line.kind === "event" ? line.event.runId : undefined;
     if (runId !== undefined && runId !== header.run.id) throw new Error("Recording contains records from a different run.");
   }
-  return { run: header.run, tree: buildInvocationTree(lines), snapshots };
+  return { run: header.run, tree: buildInvocationTree(lines), snapshots, sources };
 }
 
 export type Recording = ReturnType<typeof parseRecording>;
