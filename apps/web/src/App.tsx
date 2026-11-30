@@ -1,3 +1,4 @@
+import { RecordingCanvas } from "./canvas/RecordingCanvas";
 import { useWorkspaces } from "./api/workspaces";
 import { useLayoutStore } from "./stores/layout";
 
@@ -51,7 +52,7 @@ export function App() {
             <WorkspaceSummary />
           </Panel>
         </div>
-        <Panel title="Canvas">Record a test to see its workflow.</Panel>
+        <Panel title="Canvas"><RecordingCanvas /></Panel>
         {inspectorOpen && (
           <div className="border-l border-zinc-800">
             <Panel title="Inspector">Select a node to inspect it.</Panel>
