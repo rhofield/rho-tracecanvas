@@ -1,6 +1,7 @@
 import { RecordingCanvas } from "./canvas/RecordingCanvas";
 import { useWorkspaces } from "./api/workspaces";
 import { useLayoutStore } from "./stores/layout";
+import { NodeInspector } from "./inspector/NodeInspector";
 
 function Panel({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
@@ -55,7 +56,7 @@ export function App() {
         <Panel title="Canvas"><RecordingCanvas /></Panel>
         {inspectorOpen && (
           <div className="border-l border-zinc-800">
-            <Panel title="Inspector">Select a node to inspect it.</Panel>
+            <Panel title="Inspector"><NodeInspector /></Panel>
           </div>
         )}
       </main>
