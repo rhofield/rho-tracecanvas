@@ -22,6 +22,34 @@ class WorkspaceNotFound(LookupError):
     pass
 
 
+class SourceUnavailable(LookupError):
+    pass
+
+
+class SourceFile(BaseModel):
+    path: str
+    content: str
+
+
+# Larger files are almost never hand-written source and would stall the viewer.
+MAX_SOURCE_BYTES = 2 * 1024 * 1024
+
+
+def read_source(workspace: Workspace, relative_path: str) -> SourceFile:
+    """Read a text file inside the workspace; paths that escape the root are refused."""
+    root = Path(workspace.root)
+    candidate = Path(relative_path)
+    if candidate.is_absolute() or not relative_path:
+        raise SourceUnavailable("Source paths must be relative to the workspace root")
+    target = (root / candidate).resolve()
+    if not target.is_relative_to(root) or not target.is_file():
+        raise SourceUnavailable(f"No source file at {relative_path}")
+    if target.stat().st_size > MAX_SOURCE_BYTES:
+        raise SourceUnavailable(f"{relative_path} is too large to display")
+    content = target.read_bytes().decode("utf-8", errors="replace")
+    return SourceFile(path=target.relative_to(root).as_posix(), content=content)
+
+
 class WorkspaceRegistry:
     def __init__(self) -> None:
         self._workspaces: dict[str, Workspace] = {}

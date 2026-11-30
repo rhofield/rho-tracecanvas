@@ -1,10 +1,12 @@
 import type { InvocationNode } from "../canvas/graph/invocationTree";
+import { useWorkspaces } from "../api/workspaces";
 import { useInspectionStore } from "../stores/inspection";
 import { ArgumentChanges } from "./ArgumentChanges";
 import { ExceptionView } from "./ExceptionView";
 import { InvocationSelector } from "./InvocationSelector";
 import { durationNs, formatDuration } from "./format";
 import { SnapshotView } from "./SnapshotView";
+import { SourceViewer } from "./SourceViewer";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return <section aria-label={title} className="flex flex-col gap-1">
@@ -13,10 +15,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   </section>;
 }
 
+const exitEvent = (node: InvocationNode) => [...node.events].reverse().find(e => e.type === "return" || e.type === "unwind");
+
 /** The post-call argument snapshot the recorder writes when arguments changed in place. */
 export function argumentsAfterId(node: InvocationNode): string | undefined {
-  const exit = [...node.events].reverse().find(e => e.type === "return" || e.type === "unwind");
-  const id = exit?.metadata?.argumentsAfterSnapshotId;
+  const id = exitEvent(node)?.metadata?.argumentsAfterSnapshotId;
   return typeof id === "string" ? id : undefined;
 }
 
@@ -30,6 +33,7 @@ export function handledExceptionIds(node: InvocationNode): string[] {
 /** Recorded data for the selected workflow node: inputs, output, duration and in-place changes. */
 export function NodeInspector() {
   const { recording, node, invocationId, selectInvocation } = useInspectionStore();
+  const workspaceId = useWorkspaces().data?.[0]?.id;
   if (!recording || !node) return <p>Select a node to inspect it.</p>;
   const selectedId = invocationId && node.invocationIds.includes(invocationId) ? invocationId : node.invocationIds[0];
   const entry = recording.tree.byId.get(selectedId);
@@ -63,6 +67,9 @@ export function NodeInspector() {
     {invocation.status !== "running" && invocation.status !== "incomplete" && <Section title="Changed arguments">
       <ArgumentChanges source={source} beforeId={invocation.inputSnapshotId} afterId={afterId} />
     </Section>}
+    <Section title="Source">
+      <SourceViewer workspaceId={workspaceId} symbol={entry.symbol} markLine={exitEvent(entry)?.line} />
+    </Section>
     </div>
   </div>;
 }

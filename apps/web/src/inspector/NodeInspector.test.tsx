@@ -22,7 +22,7 @@ function inspect(extra: unknown[], patch: Record<string, unknown> = {}) {
 }
 
 it("prompts for a selection", () => {
-  render(<NodeInspector />);
+  render(<QueryClientProvider client={new QueryClient()}><NodeInspector /></QueryClientProvider>);
   expect(screen.getByText("Select a node to inspect it.")).toBeTruthy();
 });
 

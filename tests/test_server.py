@@ -55,3 +55,17 @@ def test_cli_parses_open_defaults() -> None:
 def test_cli_rejects_missing_folder(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["open", str(tmp_path / "missing"), "--no-browser"]) == 2
     assert "Not a directory" in capsys.readouterr().err
+
+
+def test_reads_workspace_source_files(client: TestClient, tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / "pkg").mkdir(parents=True)
+    (repo / "pkg" / "mod.py").write_text("def f():\n    return 1\n")
+    (tmp_path / "secret.txt").write_text("outside")
+    workspace = client.post("/api/workspaces", json={"path": str(repo)}).json()
+    url = f"/api/workspaces/{workspace['id']}/source"
+    response = client.get(url, params={"path": "pkg/mod.py"})
+    assert response.json() == {"path": "pkg/mod.py", "content": "def f():\n    return 1\n"}
+    for bad in ("../secret.txt", str(tmp_path / "secret.txt"), "pkg", "missing.py", ""):
+        assert client.get(url, params={"path": bad}).status_code == 404, bad
+    assert client.get("/api/workspaces/nope/source", params={"path": "x"}).status_code == 404
