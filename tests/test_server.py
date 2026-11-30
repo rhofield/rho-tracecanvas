@@ -144,3 +144,34 @@ def test_lists_branch_points_for_a_symbol(client: TestClient, tmp_path: Path) ->
         }
     ]
     assert client.get(url, params={"symbol": "py:m.py::nope"}).status_code == 404
+
+
+def test_codebase_import_and_call_graphs(client: TestClient) -> None:
+    root = Path(__file__).resolve().parents[1] / "examples" / "basic_project"
+    workspace = client.post("/api/workspaces", json={"path": str(root)}).json()
+    base = f"/api/workspaces/{workspace['id']}"
+
+    graph = client.get(f"{base}/imports").json()
+    paths = {m["path"]: m for m in graph["modules"]}
+    assert paths["orders/pricing.py"]["symbolCount"] >= 5
+    assert paths["orders/pricing.py"]["moduleId"] == "py:orders/pricing.py::<module>@1"
+    edges = {(i["sourcePath"], i["targetPath"]) for i in graph["imports"]}
+    assert {
+        ("orders/checkout.py", "orders/parsing.py"),
+        ("orders/checkout.py", "orders/pricing.py"),
+        ("orders/checkout.py", "orders/models.py"),
+        ("orders/parsing.py", "orders/models.py"),
+        ("orders/pricing.py", "orders/models.py"),
+    } <= edges
+    assert any(s == "tests/test_checkout.py" and t.startswith("orders/") for s, t in edges)
+    assert all(s != t for s, t in edges)
+
+    listing = client.get(f"{base}/calls").json()
+    calls = {(c["callerId"].split("::")[1], c["calleeId"].split("::")[1]) for c in listing}
+    assert {
+        ("price_order", "subtotal"),
+        ("price_order", "apply_discount"),
+        ("price_order", "add_tax"),
+        ("apply_discount", "lookup_discount"),
+        ("checkout", "price_order"),
+    } <= calls

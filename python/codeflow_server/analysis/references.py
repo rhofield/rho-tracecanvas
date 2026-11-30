@@ -268,6 +268,43 @@ class _Methods:
         return None
 
 
+@dataclass(frozen=True)
+class ModuleImport:
+    """One workspace file importing another (first import statement wins the line)."""
+
+    source_path: str
+    target_path: str
+    line: int
+
+
+def find_imports(index: SymbolIndex, sources: dict[str, str]) -> list[ModuleImport]:
+    """Import edges between workspace files; third-party and stdlib imports are left out.
+
+    ``from pkg import name`` points at ``pkg/name.py`` when that is a module,
+    else at ``pkg/__init__.py``. Self-imports and duplicates are dropped.
+    """
+    modules = _ModuleTable(list(index.files))
+    edges: dict[tuple[str, str], ModuleImport] = {}
+
+    def add(path: str, target: str | None, line: int) -> None:
+        if target and target != path and (path, target) not in edges:
+            edges[(path, target)] = ModuleImport(path, target, line)
+
+    for path, source in sources.items():
+        if path not in index.files:
+            continue
+        for node in ast.walk(ast.parse(source, filename=path)):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    add(path, modules.resolve(alias.name, path, 0), node.lineno)
+            elif isinstance(node, ast.ImportFrom):
+                base = modules.resolve(node.module or "", path, node.level)
+                for alias in node.names:
+                    name = f"{node.module}.{alias.name}" if node.module else alias.name
+                    add(path, modules.resolve(name, path, node.level) or base, node.lineno)
+    return sorted(edges.values(), key=lambda e: (e.source_path, e.line, e.target_path))
+
+
 def find_references(index: SymbolIndex, sources: dict[str, str]) -> list[Reference]:
     """Resolved call references for every parsed file in ``sources`` (path → text)."""
     modules = _ModuleTable(list(index.files))
