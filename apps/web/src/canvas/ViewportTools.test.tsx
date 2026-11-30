@@ -12,7 +12,8 @@ it("offers accessible zoom, fit and fullscreen controls without a switch that en
   expect(screen.getByRole("button", { name: "Zoom Out" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Fit View" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Fullscreen" })).toBeTruthy();
-  expect(screen.getAllByRole("button")).toHaveLength(4);
+  expect(screen.getByRole("button", { name: "Hide minimap" })).toBeTruthy();
+  expect(screen.getAllByRole("button")).toHaveLength(5);
   expect(screen.getByLabelText("Workflow overview")).toBeTruthy();
 });
 
@@ -41,4 +42,15 @@ it("fills the window with the canvas's view panel, asks for browser fullscreen, 
   fireEvent.click(screen.getByRole("button", { name: "Fullscreen" }));
   fireEvent.click(await screen.findByRole("button", { name: "Exit fullscreen" }));
   expect(panel.hasAttribute("data-canvas-expanded")).toBe(false);
+});
+
+it("hides and shows the minimap, remembering the choice for every canvas", async () => {
+  render(<ReactFlowProvider><ViewportTools /></ReactFlowProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Hide minimap" }));
+  expect(screen.queryByLabelText("Workflow overview")).toBeNull();
+  cleanup();
+  render(<ReactFlowProvider><ViewportTools /></ReactFlowProvider>);
+  expect(screen.queryByLabelText("Workflow overview")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show minimap" }));
+  expect(screen.getByLabelText("Workflow overview")).toBeTruthy();
 });
