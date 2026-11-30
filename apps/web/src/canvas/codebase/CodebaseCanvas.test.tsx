@@ -4,14 +4,15 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CodebaseCanvas } from "./CodebaseCanvas";
 import { useSymbolNavigation } from "../../stores/symbolNavigation";
 
+const viewport = vi.hoisted(() => ({ setViewport: vi.fn(), fitView: vi.fn() }));
 vi.mock("@xyflow/react", async () => {
   const actual = await vi.importActual<typeof import("@xyflow/react")>("@xyflow/react");
-  type Props = { nodes: { id: string; type: string; data: Record<string, unknown> }[]; nodeTypes: Record<string, React.ComponentType<{ data: unknown }>>; onNodeClick?: (e: unknown, n: unknown) => void };
+  type Props = { nodes: { id: string; type: string; data: Record<string, unknown> }[]; nodeTypes: Record<string, React.ComponentType<{ data: unknown }>>; onNodeClick?: (e: unknown, n: unknown) => void; children?: React.ReactNode };
   return {
     ...actual,
     Handle: () => null,
-    useReactFlow: () => ({ fitView: () => Promise.resolve(true) }),
-    ReactFlow: ({ nodes, nodeTypes, onNodeClick }: Props) => <div>{nodes.map(node => {
+    useReactFlow: () => ({ getViewport: () => ({ x: 0, y: 0, zoom: 0.5 }), ...viewport }),
+    ReactFlow: ({ nodes, nodeTypes, onNodeClick, children }: Props) => <div>{children}{nodes.map(node => {
       const Type = nodeTypes[node.type];
       return <div key={node.id} data-testid={node.id} onClick={() => onNodeClick?.({}, node)}><Type data={node.data} /></div>;
     })}</div>,
@@ -42,6 +43,9 @@ it("shows modules without running anything, expands one and opens a function in 
   expect(module.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(module);
   fireEvent.click(await screen.findByText("run"));
+  // Expanding keeps the zoom and never re-frames the whole canvas.
+  expect(viewport.setViewport).toHaveBeenCalledWith(expect.objectContaining({ zoom: 0.5 }));
+  expect(viewport.fitView).not.toHaveBeenCalled();
   expect(useSymbolNavigation.getState().history).toEqual(["py:a.py::run"]);
   fireEvent.click(screen.getByRole("button", { name: /a\.py/ }));
   await vi.waitFor(() => expect(screen.queryByText("run")).toBeNull());
