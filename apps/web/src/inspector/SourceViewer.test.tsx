@@ -48,3 +48,14 @@ it("needs a symbol and a workspace", () => {
   render(<QueryClientProvider client={new QueryClient()}><SourceViewer workspaceId="w" /></QueryClientProvider>);
   expect(screen.getByText("No source location was recorded.")).toBeTruthy();
 });
+
+it("notes when the file changed since the recording", async () => {
+  const { useInspectionStore } = await import("../stores/inspection");
+  useInspectionStore.getState().setRecording({ run: { id: "run", metadata: { sources: { "orders/pricing.py": "old" } } } } as never);
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () =>
+    url.endsWith("/files") ? [{ path: "orders/pricing.py", size: 1, sha256: "new" }]
+      : url === "/api/workspaces" ? [{ id: "ws 1", name: "w", root: "/w" }] : { path: "orders/pricing.py", content: "" } })));
+  render(<QueryClientProvider client={new QueryClient()}><SourceViewer workspaceId="ws 1" symbol={symbol} /></QueryClientProvider>);
+  expect((await screen.findByRole("note")).textContent).toBe("This file changed since the recording; showing the current version.");
+  useInspectionStore.getState().setRecording(undefined);
+});
