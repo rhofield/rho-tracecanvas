@@ -48,3 +48,17 @@ it("offers a keyboard-accessible nested workflow action and resets scope on reim
   expect(screen.getByLabelText("Recording identity").textContent).not.toBe(identity);
   expect(screen.queryByRole("region", { name: "Choose invocation" })).toBeNull();
 });
+
+it("keeps the replay cursor while navigating nested workflows", async () => {
+  render(<RecordingCanvas />); upload();
+  await screen.findByRole("button", { name: "step" });
+  for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button", { name: "Step into" }));
+  const position = () => screen.getByLabelText("Replay position").textContent;
+  expect(position()).toMatch(/^Event 4 \//);
+  fireEvent.click(screen.getByRole("button", { name: "Go to current call: check" }));
+  expect(await screen.findByRole("button", { name: "check" })).toBeTruthy();
+  expect(position()).toMatch(/^Event 4 \//);
+  fireEvent.click(screen.getByRole("button", { name: "main" }));
+  await screen.findByRole("button", { name: "step" });
+  expect(position()).toMatch(/^Event 4 \//);
+});

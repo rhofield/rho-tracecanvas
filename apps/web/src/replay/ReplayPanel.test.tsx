@@ -90,3 +90,25 @@ it("rewinds with reverse step controls", () => {
   click("Back out");
   expect(position()).toBe("Event 0 / 6");
 });
+
+it("keeps the cursor when the scope changes and offers to follow nested execution", () => {
+  const nestedTree = treeFromEvents([["call", "test"], ["call", "outer"], ["call", "inner"], ["return", "inner"], ["return", "outer"], ["return", "test"]]);
+  const nestedRecording: Recording = { ...recording, tree: nestedTree };
+  const navigate = vi.fn();
+  const panel = (scope: string) => <ReplayPanel recording={nestedRecording} graph={projectWorkflow(nestedTree, scope)} onNavigate={navigate}>{replay =>
+    <ul>{[...replay.nodes].map(([id, node]) => <li key={id}>{id.replace("symbol:sym:", "")}:{node.state}</li>)}</ul>}</ReplayPanel>;
+  const view = render(panel("test"));
+  fireEvent.change(screen.getByRole("slider", { name: "Replay timeline" }), { target: { value: "3" } });
+  expect(screen.getByText("outer:active")).toBeTruthy();
+  click("Go to current call: sym:inner");
+  expect(navigate).toHaveBeenCalledWith("outer");
+  view.rerender(panel("outer"));
+  expect(position()).toBe("Event 3 / 6 · call");
+  expect(screen.getByText("inner:active")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Go to current call/ })).toBeNull();
+  click("Step into");
+  expect(screen.getByText("inner:completed")).toBeTruthy();
+  view.rerender(panel("test"));
+  expect(position()).toBe("Event 4 / 6 · return");
+  expect(screen.getByText("outer:active")).toBeTruthy();
+});
