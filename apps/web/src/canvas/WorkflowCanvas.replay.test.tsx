@@ -73,3 +73,15 @@ it.each(["success", "failure"])("ignores a stale layout %s after switching scope
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("status")).toBeNull();
 });
+
+it("passes replay node state to nodes without re-laying out", async () => {
+  vi.mocked(layoutWorkflow).mockResolvedValue(positions());
+  const view = render(<WorkflowCanvas recordingId="run" graph={graph()} />);
+  await screen.findByTestId("flow");
+  const g = graph();
+  view.rerender(<WorkflowCanvas recordingId="run" graph={g} replay={{ nodes: new Map([["a", { state: "active", exception: false, reached: 1 }]]), traversedEdgeIds: new Set(), currentNodeId: "a" }} />);
+  const node = flow.render.mock.lastCall![0].nodes[0];
+  expect(node.data.replay).toEqual({ state: "active", exception: false, reached: 1 });
+  expect(node.data.current).toBe(true);
+  expect(layoutWorkflow).toHaveBeenCalledTimes(1);
+});
