@@ -18,7 +18,7 @@ vi.mock("@xyflow/react", async (importOriginal) => ({
 }));
 afterEach(() => { cleanup(); flow.mockClear(); });
 const lines = traceFromCalls([{ id: "root", fn: "test" }, { id: "a", fn: "validate", parent: "root" }, { id: "b", fn: "respond", parent: "root" }]);
-it("adapts projected nodes and next edges and prevents graph editing", async () => {
+it("adapts projected nodes and next edges and prevents topology edits", async () => {
   const graph = projectWorkflow(buildInvocationTree(lines), "root");
   const click = vi.fn();
   const select = vi.fn();
@@ -27,7 +27,7 @@ it("adapts projected nodes and next edges and prevents graph editing", async () 
   const props = flow.mock.lastCall![0];
   expect(props.nodes.map((node: { id: string }) => node.id)).toEqual(graph.nodes.map(node => node.id));
   expect(props.edges[0]).toMatchObject({ source: graph.edges[0].source, target: graph.edges[0].target, label: "next", type: "execution-order", sourceHandle: "execution-out", targetHandle: "execution-in" });
-  expect(props).toMatchObject({ nodesDraggable: false, nodesConnectable: false, edgesReconnectable: false, deleteKeyCode: null });
+  expect(props).toMatchObject({ nodesDraggable: true, nodesConnectable: false, edgesReconnectable: false, deleteKeyCode: null });
   expect(props).toMatchObject({ panOnDrag: true, panOnScroll: false, zoomOnScroll: true, zoomOnPinch: true, zoomOnDoubleClick: false });
   expect(props.children).toBeTruthy();
   props.onNodeClick({}, props.nodes[0]);
@@ -38,7 +38,7 @@ it("adapts projected nodes and next edges and prevents graph editing", async () 
   expect(select).toHaveBeenLastCalledWith(undefined);
   expect(props.nodes[1].position.x).toBeGreaterThan(props.nodes[0].position.x + 240);
 });
-it("retains node and edge selection changes while ignoring position and deletion changes", async () => {
+it("retains selection and dragged positions, ignores deletion, and resets the layout on request", async () => {
   const graph = projectWorkflow(buildInvocationTree(lines), "root");
   render(<WorkflowCanvas graph={graph} recordingId="recording" />);
   await waitFor(() => expect(flow).toHaveBeenCalled());
@@ -54,14 +54,19 @@ it("retains node and edge selection changes while ignoring position and deletion
     ]));
   });
   expect(flow.mock.lastCall![0].nodes[0].selected).toBe(true);
-  expect(flow.mock.lastCall![0].nodes[0].position).toEqual(initial.nodes[0].position);
+  expect(flow.mock.lastCall![0].nodes[0].position).toEqual({ x: 999, y: 999 });
+  expect(flow.mock.lastCall![0].edges).toHaveLength(initial.edges.length);
   expect(flow.mock.lastCall![0].edges[0].selected).toBe(true);
+  expect(flow.mock.lastCall![0].children.props.moved).toBe(true);
   act(() => {
     flow.mock.lastCall![0].onNodesChange(new NodeChangeset([{ type: "select", id: graph.nodes[0].id, selected: false }]));
     flow.mock.lastCall![0].onEdgesChange(new EdgeChangeset([{ type: "select", id: graph.edges[0].id, selected: false }]));
   });
   expect(flow.mock.lastCall![0].nodes[0].selected).toBe(false);
   expect(flow.mock.lastCall![0].edges[0].selected).toBe(false);
+  act(() => flow.mock.lastCall![0].children.props.onResetLayout());
+  expect(flow.mock.lastCall![0].nodes[0].position).toEqual(initial.nodes[0].position);
+  expect(flow.mock.lastCall![0].children.props.moved).toBe(false);
 });
 it("waits for ELK and places sibling branches on separate rows", async () => {
   const graph = projectWorkflow(buildInvocationTree(traceFromCalls([
