@@ -120,6 +120,8 @@ class Recorder:
         self.records: list[TraceRecord] = []
         self.thread_id = str(threading.get_ident())
         self._symbols: dict[CodeType, str] = {}
+        # Relative path -> filename of every file a recorded symbol came from.
+        self.source_files: dict[str, str] = {}
         self._stack: list[_Active] = []
         self._suspendables: dict[int, FrameType] = {}
         self._exceptions: dict[int, tuple[BaseException, str]] = {}
@@ -212,6 +214,7 @@ class Recorder:
         if symbol_id is not None:
             return symbol_id
         path = self.source_filter.relative_path(code.co_filename)
+        self.source_files.setdefault(path, code.co_filename)
         qualname = code.co_qualname
         symbol_id = f"py:{path}::{qualname}"
         if "<" in qualname:  # lambdas and comprehensions are not unique by name
