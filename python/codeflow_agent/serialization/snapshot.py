@@ -30,7 +30,6 @@ import datetime as dt
 import enum
 import json
 import math
-import re
 import uuid
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
@@ -40,6 +39,7 @@ from typing import Any
 
 from codeflow_agent.contracts import ValueSnapshot
 from codeflow_agent.serialization.adapters import BUILTIN_ADAPTERS, ValueAdapter
+from codeflow_agent.serialization.redaction import DEFAULT_REDACTION, RedactionRules
 
 Node = dict[str, Any]
 
@@ -54,11 +54,6 @@ class SnapshotLimits:
 
 DEFAULT_LIMITS = SnapshotLimits()
 
-SENSITIVE_KEY = re.compile(
-    r"pass(word|wd)?|secret|token|api[_-]?key|auth(orization)?|cookie|credential|private[_-]?key"
-    r"|session[_-]?id",
-    re.IGNORECASE,
-)
 
 # Exact types whose str() is implemented by the standard library, so safe to call.
 _STRINGIFIED: tuple[type, ...] = (
@@ -76,18 +71,18 @@ def _qualname(cls: type) -> str:
     return getattr(cls, "__qualname__", cls.__name__)
 
 
-def _is_sensitive(key: object) -> bool:
-    return isinstance(key, str) and SENSITIVE_KEY.search(key) is not None
-
-
 class Walk:
     """One snapshot traversal: tracks limits, cycles, truncation and redaction."""
 
     def __init__(
-        self, limits: SnapshotLimits, adapters: Sequence[ValueAdapter] = BUILTIN_ADAPTERS
+        self,
+        limits: SnapshotLimits,
+        adapters: Sequence[ValueAdapter] = BUILTIN_ADAPTERS,
+        redaction: RedactionRules = DEFAULT_REDACTION,
     ) -> None:
         self.limits = limits
         self.adapters = adapters
+        self.redaction = redaction
         self.truncated = False
         self.redacted = False
         self._active: set[int] = set()
@@ -158,7 +153,7 @@ class Walk:
         if len(values) > self.limits.max_items:
             self.truncated = True
         return {
-            name: self.redact(v) if _is_sensitive(name) else self.node(v, depth + 1)
+            name: self.redact(v) if self.redaction.sensitive_key(name) else self.node(v, depth + 1)
             for name, v in list(values.items())[: self.limits.max_items]
         }
 
@@ -175,6 +170,8 @@ class Walk:
         return node
 
     def _string(self, value: str) -> Node:
+        if self.redaction.sensitive_value(value):
+            return self.redact(value)
         node: Node = {"type": "str", "value": value}
         if len(value) > self.limits.max_string:
             self.truncated = True
@@ -204,7 +201,9 @@ class Walk:
             entries.append(
                 {
                     "key": self.node(key, depth + 1),
-                    "value": self.redact(val) if _is_sensitive(key) else self.node(val, depth + 1),
+                    "value": self.redact(val)
+                    if self.redaction.sensitive_key(key)
+                    else self.node(val, depth + 1),
                 }
             )
         return self._bounded(
@@ -316,32 +315,34 @@ class Snapshotter:
         limits: SnapshotLimits = DEFAULT_LIMITS,
         prefix: str = "snap",
         adapters: Sequence[ValueAdapter] = (),
+        redaction: RedactionRules = DEFAULT_REDACTION,
     ) -> None:
         """``adapters`` are tried before the built-in ones."""
         self.limits = limits
+        self.redaction = redaction
         self.adapters = (*adapters, *BUILTIN_ADAPTERS)
         self.prefix = prefix
         self._count = 0
 
     def value(self, value: object) -> ValueSnapshot:
-        walk = Walk(self.limits, self.adapters)
+        walk = Walk(self.limits, self.adapters, self.redaction)
         return self._finish(walk, walk.node(value, 0))
 
     def arguments(self, values: Mapping[str, object]) -> ValueSnapshot:
-        walk = Walk(self.limits, self.adapters)
+        walk = Walk(self.limits, self.adapters, self.redaction)
         return self._finish(walk, walk.named(values))
 
     def exception(
         self, exc: BaseException, frames: list[dict[str, Any]] | None = None
     ) -> ValueSnapshot:
         """Type, message, args and traceback frames (innermost last) of an exception."""
-        walk = Walk(self.limits, self.adapters)
+        walk = Walk(self.limits, self.adapters, self.redaction)
         cls = type(exc)
         node: Node = {
             "type": _qualname(cls),
             "kind": "exception",
             "module": cls.__module__,
-            "message": _exception_message(exc),
+            "message": self._message(walk, exc),
             "args": walk.node(exc.args, 1),
         }
         if frames:
@@ -349,8 +350,15 @@ class Snapshotter:
             node["location"] = frames[-1]
         cause = exc.__cause__ or (None if exc.__suppress_context__ else exc.__context__)
         if cause is not None:
-            node["cause"] = {"type": _qualname(type(cause)), "message": _exception_message(cause)}
+            node["cause"] = {"type": _qualname(type(cause)), "message": self._message(walk, cause)}
         return self._finish(walk, node)
+
+    def _message(self, walk: Walk, exc: BaseException) -> str | None:
+        message = _exception_message(exc)
+        if message is not None and self.redaction.sensitive_value(message):
+            walk.redacted = True
+            return "<redacted>"
+        return message
 
     def _finish(self, walk: Walk, node: Node) -> ValueSnapshot:
         self._count += 1
