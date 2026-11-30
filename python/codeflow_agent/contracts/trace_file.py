@@ -54,8 +54,21 @@ class SnapshotRecord(Contract):
     snapshot: ValueSnapshot
 
 
+class SourceRecord(Contract):
+    """The text of a recorded source file as it was when the run finished.
+
+    Lets viewers show the code that ran even after the workspace changes.
+    ``content`` is omitted when the file was too large to embed.
+    """
+
+    kind: Literal["source"] = "source"
+    path: str
+    sha256: str
+    content: str | None = None
+
+
 TraceRecord = Annotated[
-    SymbolRecord | InvocationRecord | EventRecord | SnapshotRecord,
+    SymbolRecord | InvocationRecord | EventRecord | SnapshotRecord | SourceRecord,
     Field(discriminator="kind"),
 ]
 

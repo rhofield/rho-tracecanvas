@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 # Bump the major version for breaking changes; readers reject other majors.
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.1.0"
 
 SymbolKind = Literal["function", "method", "class", "module"]
 InvocationStatus = Literal["running", "returned", "raised", "incomplete"]

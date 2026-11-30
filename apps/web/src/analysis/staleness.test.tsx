@@ -30,7 +30,7 @@ function showBanner(sources: Record<string, string> | undefined, files: ReturnTy
   vi.stubGlobal("fetch", vi.fn(async (url: string) => ({
     ok: true, status: 200, json: async () => url.endsWith("/files") ? files : [{ id: "ws", name: "w", root: "/w" }],
   })));
-  act(() => useInspectionStore.getState().setRecording({ run: { id: "run", metadata: sources ? { sources } : {} } } as unknown as Recording));
+  act(() => useInspectionStore.getState().setRecording({ run: { id: "run", metadata: sources ? { sources } : {} }, sources: new Map() } as unknown as Recording));
   render(<QueryClientProvider client={new QueryClient()}><StaleSourceBanner /></QueryClientProvider>);
 }
 
