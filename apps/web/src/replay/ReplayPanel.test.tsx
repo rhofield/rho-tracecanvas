@@ -78,3 +78,15 @@ it("changes playback speed while playing", () => {
   act(() => { vi.advanceTimersByTime(BASE_STEP_MS); });
   expect(position()).toMatch(/^Event 5 \//);
 });
+
+it("rewinds with reverse step controls", () => {
+  renderPanel();
+  click("Jump to end");
+  click("Step back");
+  expect(position()).toBe("Event 5 / 6 · return");
+  click("Back over");
+  expect(position()).toBe("Event 3 / 6 · return");
+  expect(screen.getByText("b:pending")).toBeTruthy();
+  click("Back out");
+  expect(position()).toBe("Event 0 / 6");
+});
