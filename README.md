@@ -28,6 +28,14 @@ Start the frontend dev server with `npm run dev` (it proxies `/api` to the local
 
 ## Running
 
+To try it on the bundled example project in one command:
+
+```bash
+npm run demo   # builds the UI and opens examples/basic_project
+```
+
+Or on any folder:
+
 ```bash
 npm run build          # build the frontend once
 uv run codeflow open . # start the server on http://127.0.0.1:7420 and open a browser
