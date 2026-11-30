@@ -2,6 +2,7 @@ import type { InvocationNode } from "../canvas/graph/invocationTree";
 import { useInspectionStore } from "../stores/inspection";
 import { ArgumentChanges } from "./ArgumentChanges";
 import { ExceptionView } from "./ExceptionView";
+import { InvocationSelector } from "./InvocationSelector";
 import { durationNs, formatDuration } from "./format";
 import { SnapshotView } from "./SnapshotView";
 
@@ -28,22 +29,25 @@ export function handledExceptionIds(node: InvocationNode): string[] {
 
 /** Recorded data for the selected workflow node: inputs, output, duration and in-place changes. */
 export function NodeInspector() {
-  const { recording, node } = useInspectionStore();
+  const { recording, node, invocationId, selectInvocation } = useInspectionStore();
   if (!recording || !node) return <p>Select a node to inspect it.</p>;
-  const entry = recording.tree.byId.get(node.invocationIds[0]);
+  const selectedId = invocationId && node.invocationIds.includes(invocationId) ? invocationId : node.invocationIds[0];
+  const entry = recording.tree.byId.get(selectedId);
   if (!entry) return <p>This node has no recorded invocation.</p>;
   const { invocation } = entry;
   const source = recording.snapshots;
   const afterId = argumentsAfterId(entry);
   const handled = handledExceptionIds(entry);
   return <div className="flex flex-col gap-4">
-    <header>
+    <header className="flex flex-col gap-1">
       <p className="font-medium text-zinc-100">{node.label}</p>
+      <InvocationSelector tree={recording.tree} invocationIds={node.invocationIds} selectedId={selectedId} onSelect={selectInvocation} />
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 text-xs">
         <dt className="text-zinc-500">Status</dt><dd>{invocation.status}</dd>
         <dt className="text-zinc-500">Duration</dt><dd>{formatDuration(durationNs(invocation))}</dd>
       </dl>
     </header>
+    <div key={selectedId} className="contents">
     <Section title="Input">
       <SnapshotView source={source} id={invocation.inputSnapshotId} empty="Arguments were not captured." />
     </Section>
@@ -59,5 +63,6 @@ export function NodeInspector() {
     {invocation.status !== "running" && invocation.status !== "incomplete" && <Section title="Changed arguments">
       <ArgumentChanges source={source} beforeId={invocation.inputSnapshotId} afterId={afterId} />
     </Section>}
+    </div>
   </div>;
 }
