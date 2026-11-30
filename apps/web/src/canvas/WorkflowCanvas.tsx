@@ -5,12 +5,15 @@ import { ExecutionOrderEdge, type ExecutionFlowEdge } from "./edges/ExecutionOrd
 import { FunctionNode, type FunctionFlowNode } from "./nodes/FunctionNode";
 import { ViewportTools } from "./ViewportTools";
 import type { WorkflowGraph, WorkflowNode } from "./graph/projection";
+import type { GraphReplay } from "../replay/mapping";
 import { createPositionCache, workflowPositionKey } from "./layout/positions";
 import { layoutWorkflow, WORKFLOW_NODE_WIDTH, WORKFLOW_NODE_HEIGHT, type WorkflowPositions } from "./layout/elk";
 
 export interface WorkflowCanvasProps {
   graph: WorkflowGraph;
   recordingId: string;
+  /** Replay state mapped onto this graph; positions are unaffected by it. */
+  replay?: GraphReplay;
   onNodeClick?: (node: WorkflowNode) => void;
   onNodeSelect?: (node: WorkflowNode | undefined) => void;
   onNodeDoubleClick?: (node: WorkflowNode) => void;
@@ -20,7 +23,7 @@ const edgeTypes = { "execution-order": ExecutionOrderEdge };
 const nodeTypes = { function: FunctionNode };
 
 /** Read-only rendering boundary; domain graphs stay independent of React Flow. */
-export function WorkflowCanvas({ graph, recordingId, onNodeClick, onNodeSelect, onNodeDoubleClick }: WorkflowCanvasProps) {
+export function WorkflowCanvas({ graph, recordingId, replay, onNodeClick, onNodeSelect, onNodeDoubleClick }: WorkflowCanvasProps) {
   const [positionCache] = useState(() => createPositionCache(layoutWorkflow));
   const layoutKey = workflowPositionKey(recordingId, graph);
   const [layout, setLayout] = useState<{ key: string; positions?: WorkflowPositions; error?: string }>();
@@ -36,12 +39,12 @@ export function WorkflowCanvas({ graph, recordingId, onNodeClick, onNodeSelect, 
   const positions = layout?.key === layoutKey ? layout.positions : undefined;
   const nodes = useMemo<FunctionFlowNode[]>(() => graph.nodes.map(node => ({
     id: node.id, type: "function", width: WORKFLOW_NODE_WIDTH, height: WORKFLOW_NODE_HEIGHT,
-    data: { label: node.label, workflow: node },
+    data: { label: node.label, workflow: node, replay: replay?.nodes.get(node.id), current: replay?.currentNodeId === node.id },
     position: positions?.get(node.id) ?? { x: 0, y: 0 },
     selected: selection.scope === graph.rootInvocationId && selection.nodes.has(node.id),
     sourcePosition: Position.Right,
     targetPosition: Position.Left,
-  })), [graph, positions, selection]);
+  })), [graph, positions, selection, replay]);
   const edges = useMemo<ExecutionFlowEdge[]>(() => graph.edges.map(edge => ({
     id: edge.id, type: "execution-order", data: { workflow: edge }, sourceHandle: "execution-out", targetHandle: "execution-in", source: edge.source, target: edge.target,
     label: "next", markerEnd: { type: MarkerType.ArrowClosed },

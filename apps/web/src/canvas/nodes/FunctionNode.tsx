@@ -1,21 +1,38 @@
 import { Handle, Position, type Node } from "@xyflow/react";
 import type { WorkflowNode } from "../graph/projection";
+import type { NodeReplayState } from "../../replay/mapping";
 import "./function-node.css";
 
-export type FunctionFlowNode = Node<{ label: string; workflow: WorkflowNode }, "function">;
+export interface FunctionNodeData extends Record<string, unknown> {
+  label: string;
+  workflow: WorkflowNode;
+  /** Execution state at the replay cursor; absent when not replaying. */
+  replay?: NodeReplayState;
+  /** True when the latest replayed event happened in this node. */
+  current?: boolean;
+}
+export type FunctionFlowNode = Node<FunctionNodeData, "function">;
 const statuses = { returned: "Returned", raised: "Raised", running: "Running", incomplete: "Incomplete" };
+const replayStates = { pending: "Not reached", active: "Running", completed: "Completed", failed: "Failed" };
 
 export function FunctionNode({ data, selected }: { data: FunctionFlowNode["data"]; selected?: boolean }) {
   const node = data.workflow;
-  return <div className={`function-node function-node--${node.status}${selected ? " function-node--selected" : ""}`}>
+  const replay = data.replay;
+  const classes = ["function-node", `function-node--${node.status}`];
+  if (replay) classes.push(`function-node--replay-${replay.state}`);
+  if (replay?.exception) classes.push("function-node--exception");
+  if (data.current) classes.push("function-node--current");
+  if (selected) classes.push("function-node--selected");
+  return <div className={classes.join(" ")} aria-current={data.current ? "step" : undefined}>
     <Handle id="execution-in" type="target" position={Position.Left} isConnectable={false} />
     <div className="function-node__heading">
       <span className="function-node__icon" aria-hidden="true">ƒ</span>
       <strong title={node.label}>{node.label}</strong>
     </div>
     <div className="function-node__metadata">
-      <span className="function-node__status">{statuses[node.status]}</span>
-      <span>{node.count} {node.count === 1 ? "call" : "calls"}</span>
+      <span className="function-node__status">{replay ? replayStates[replay.state] : statuses[node.status]}</span>
+      {replay?.exception && replay.state !== "failed" && <span className="function-node__exception">Exception</span>}
+      <span>{replay && node.count > 1 ? `${replay.reached}/` : ""}{node.count} {node.count === 1 ? "call" : "calls"}</span>
     </div>
     {node.hasChildren && <span className="function-node__nested" title="Double-click to explore nested calls">Nested calls <span aria-hidden="true">↳</span></span>}
     <Handle id="execution-out" type="source" position={Position.Right} isConnectable={false} />
