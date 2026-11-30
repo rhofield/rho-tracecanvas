@@ -12,3 +12,15 @@ export function keepAnchored(viewport: Viewport, before: Point, after: Point): V
     zoom: viewport.zoom,
   };
 }
+
+export interface Rect { x: number; y: number; width: number; height: number }
+
+/**
+ * Whether a node (flow coordinates) sits comfortably inside a canvas of
+ * `size` pixels, at least `margin` pixels from every edge.
+ */
+export function comfortablyInView(viewport: Viewport, size: { width: number; height: number }, node: Rect, margin = 48): boolean {
+  const left = node.x * viewport.zoom + viewport.x, top = node.y * viewport.zoom + viewport.y;
+  const right = left + node.width * viewport.zoom, bottom = top + node.height * viewport.zoom;
+  return left >= margin && top >= margin && right <= size.width - margin && bottom <= size.height - margin;
+}
