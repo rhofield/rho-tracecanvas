@@ -69,3 +69,18 @@ def test_reads_workspace_source_files(client: TestClient, tmp_path: Path) -> Non
     for bad in ("../secret.txt", str(tmp_path / "secret.txt"), "pkg", "missing.py", ""):
         assert client.get(url, params={"path": bad}).status_code == 404, bad
     assert client.get("/api/workspaces/nope/source", params={"path": "x"}).status_code == 404
+
+
+def test_lists_workspace_source_files(client: TestClient, tmp_path: Path) -> None:
+    repo = tmp_path / "scan_repo"
+    (repo / "pkg").mkdir(parents=True)
+    (repo / "pkg" / "mod.py").write_text("x = 1\n")
+    (repo / ".venv").mkdir()
+    (repo / ".venv" / "skip.py").write_text("")
+    workspace = client.post("/api/workspaces", json={"path": str(repo)}).json()
+
+    files = client.get(f"/api/workspaces/{workspace['id']}/files").json()
+
+    assert [f["path"] for f in files] == ["pkg/mod.py"]
+    assert files[0]["size"] == 6
+    assert client.get("/api/workspaces/nope/files").status_code == 404
