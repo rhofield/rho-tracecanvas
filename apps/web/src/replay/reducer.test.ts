@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { createReplayState, replayReducer, type ReplayAction } from "./reducer";
+import { buildTimeline, snapshotAt } from "./timeline";
+import { treeFromEvents, type EventSpec } from "./testEvents";
+
+const specs: EventSpec[] = [
+  ["call", "test"],
+  ["call", "load"], ["return", "load"],
+  ["call", "parse"], ["exception", "parse"], ["unwind", "parse"],
+  ["exception", "test"], ["return", "test"],
+];
+const timeline = () => buildTimeline(treeFromEvents(specs));
+const ids = (set: ReadonlySet<string>) => [...set].sort();
+
+describe("buildTimeline", () => {
+  it("orders all events by sequence", () => {
+    expect(timeline().events.map(e => `${e.type}:${e.invocationId}`)).toEqual(specs.map(([t, i]) => `${t}:${i}`));
+  });
+
+  it("rejects invalid checkpoint intervals", () => {
+    expect(() => buildTimeline(treeFromEvents(specs), 0)).toThrow();
+  });
+});
+
+describe("snapshotAt", () => {
+  it("tracks lifecycle state from call, return, exception and unwind", () => {
+    const t = timeline();
+    expect(ids(snapshotAt(t, 0).activeInvocationIds)).toEqual([]);
+    expect(ids(snapshotAt(t, 2).activeInvocationIds)).toEqual(["load", "test"]);
+    expect(ids(snapshotAt(t, 3).completedInvocationIds)).toEqual(["load"]);
+    const raised = snapshotAt(t, 5);
+    expect(ids(raised.exceptionInvocationIds)).toEqual(["parse"]);
+    expect(ids(raised.activeInvocationIds)).toEqual(["parse", "test"]);
+    const unwound = snapshotAt(t, 6);
+    expect(ids(unwound.failedInvocationIds)).toEqual(["parse"]);
+    expect(ids(unwound.activeInvocationIds)).toEqual(["test"]);
+    const end = snapshotAt(t, specs.length);
+    expect(ids(end.activeInvocationIds)).toEqual([]);
+    expect(ids(end.completedInvocationIds)).toEqual(["load", "test"]);
+    expect(end.lastEvent?.type).toBe("return");
+  });
+
+  it("records applied call events for edge mapping", () => {
+    const t = timeline();
+    expect(snapshotAt(t, 4).calledEventIds).toEqual(new Set(["ev0:call:test", "ev1:call:load", "ev3:call:parse"]));
+  });
+
+  it("gives identical results with and without checkpoints", () => {
+    const plain = buildTimeline(treeFromEvents(specs), 1000);
+    const dense = buildTimeline(treeFromEvents(specs), 3);
+    expect(dense.checkpoints).toHaveLength(3);
+    for (let cursor = 0; cursor <= specs.length; cursor++) {
+      expect(snapshotAt(dense, cursor)).toEqual(snapshotAt(plain, cursor));
+    }
+  });
+
+  it("clamps out-of-range cursors", () => {
+    const t = timeline();
+    expect(snapshotAt(t, -5)).toEqual(snapshotAt(t, 0));
+    expect(snapshotAt(t, 999)).toEqual(snapshotAt(t, specs.length));
+  });
+
+  it("ignores repeated generator calls after completion", () => {
+    const t = buildTimeline(treeFromEvents([["call", "gen"], ["return", "gen"], ["call", "gen"]]));
+    expect(ids(snapshotAt(t, 3).activeInvocationIds)).toEqual([]);
+  });
+});
+
+describe("replayReducer", () => {
+  it("is deterministic for the same action sequence", () => {
+    const actions: ReplayAction[] = [{ type: "stepForward" }, { type: "seek", cursor: 6 }, { type: "stepForward" }];
+    const run = () => actions.reduce(replayReducer, createReplayState("run", timeline()));
+    expect(run().cursor).toBe(7);
+    expect(run().execution).toEqual(run().execution);
+  });
+
+  it("seeking backwards reconstructs earlier state without side effects", () => {
+    const forward = replayReducer(createReplayState("run", timeline()), { type: "seek", cursor: specs.length });
+    const back = replayReducer(forward, { type: "seek", cursor: 2 });
+    expect(back.execution).toEqual(snapshotAt(back.timeline, 2));
+  });
+
+  it("does not step past the end and keeps identity when nothing changes", () => {
+    const end = createReplayState("run", timeline(), specs.length);
+    expect(replayReducer(end, { type: "stepForward" })).toBe(end);
+  });
+
+  it("restart returns to the beginning", () => {
+    const state = replayReducer(createReplayState("run", timeline(), 4), { type: "restart" });
+    expect(state.cursor).toBe(0);
+    expect(state.execution.activeInvocationIds.size).toBe(0);
+  });
+});
