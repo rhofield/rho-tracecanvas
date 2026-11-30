@@ -13,7 +13,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from codeflow_agent.runner import run_test
-from codeflow_server.storage.runs import ACTIVE_STATES, RunRecord, RunStore
+from codeflow_server.storage.retention import RetentionPolicy, apply_retention
+from codeflow_server.storage.runs import ACTIVE_STATES, RunNotFound, RunRecord, RunStore
 from codeflow_server.workspaces import Workspace
 
 OUTPUT_TAIL_LINES = 40
@@ -29,14 +30,25 @@ class RunAlreadyFinished(RuntimeError):
     pass
 
 
+class RunStillActive(RuntimeError):
+    pass
+
+
 class RunService:
-    def __init__(self, store: RunStore, default_timeout_s: float = DEFAULT_TIMEOUT_S) -> None:
+    def __init__(
+        self,
+        store: RunStore,
+        default_timeout_s: float = DEFAULT_TIMEOUT_S,
+        retention: RetentionPolicy | None = None,
+    ) -> None:
         self.store = store
         self.default_timeout_s = default_timeout_s
+        self.retention = retention or RetentionPolicy()
         self._cancels: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="codeflow-run")
         self._recover_interrupted()
+        self.enforce_retention()
 
     def _recover_interrupted(self) -> None:
         """A run still marked active at startup belonged to a server that stopped."""
@@ -72,6 +84,29 @@ class RunService:
         self._executor.submit(self._execute, workspace, record, timeout, cancel)
         return record
 
+    def enforce_retention(self) -> list[str]:
+        with self._lock:
+            return apply_retention(self.store, self.retention)
+
+    def delete(self, run_id: str) -> None:
+        with self._lock:
+            if self.store.get(run_id).state in ACTIVE_STATES:
+                raise RunStillActive(run_id)
+            self.store.delete(run_id)
+
+    def clear(self, workspace_id: str) -> list[str]:
+        """Delete every finished run of a workspace."""
+        with self._lock:
+            removed = []
+            for record in self.store.list(workspace_id):
+                if record.state not in ACTIVE_STATES:
+                    try:
+                        self.store.delete(record.id)
+                        removed.append(record.id)
+                    except RunNotFound:
+                        continue
+            return removed
+
     def cancel(self, run_id: str) -> RunRecord:
         """Stop a queued or running run; pytest is interrupted, then killed if it lingers."""
         with self._lock:
@@ -101,6 +136,7 @@ class RunService:
         finally:
             with self._lock:
                 self._cancels.pop(record.id, None)
+            self.enforce_retention()
 
     def _record(
         self,
