@@ -1,6 +1,7 @@
 import type { InvocationNode } from "../canvas/graph/invocationTree";
 import { useInspectionStore } from "../stores/inspection";
 import { ArgumentChanges } from "./ArgumentChanges";
+import { ExceptionView } from "./ExceptionView";
 import { durationNs, formatDuration } from "./format";
 import { SnapshotView } from "./SnapshotView";
 
@@ -18,6 +19,13 @@ export function argumentsAfterId(node: InvocationNode): string | undefined {
   return typeof id === "string" ? id : undefined;
 }
 
+/** Snapshots of exceptions raised inside a call and caught before it exited. */
+export function handledExceptionIds(node: InvocationNode): string[] {
+  const escaped = node.invocation.exceptionSnapshotId;
+  const ids = node.events.filter(e => e.type === "exception" && e.snapshotId && e.snapshotId !== escaped).map(e => e.snapshotId!);
+  return [...new Set(ids)];
+}
+
 /** Recorded data for the selected workflow node: inputs, output, duration and in-place changes. */
 export function NodeInspector() {
   const { recording, node } = useInspectionStore();
@@ -27,6 +35,7 @@ export function NodeInspector() {
   const { invocation } = entry;
   const source = recording.snapshots;
   const afterId = argumentsAfterId(entry);
+  const handled = handledExceptionIds(entry);
   return <div className="flex flex-col gap-4">
     <header>
       <p className="font-medium text-zinc-100">{node.label}</p>
@@ -38,10 +47,15 @@ export function NodeInspector() {
     <Section title="Input">
       <SnapshotView source={source} id={invocation.inputSnapshotId} empty="Arguments were not captured." />
     </Section>
-    <Section title="Output">
-      <SnapshotView source={source} id={invocation.outputSnapshotId}
-        empty={invocation.status === "returned" ? "The return value was not captured." : "No value was returned."} />
-    </Section>
+    {invocation.status === "raised"
+      ? <Section title="Raised exception"><ExceptionView source={source} id={invocation.exceptionSnapshotId} /></Section>
+      : <Section title="Output">
+        <SnapshotView source={source} id={invocation.outputSnapshotId}
+          empty={invocation.status === "returned" ? "The return value was not captured." : "No value was returned."} />
+      </Section>}
+    {handled.length > 0 && <Section title="Handled exceptions">
+      {handled.map(id => <div key={id} className="rounded border border-zinc-800 p-2"><ExceptionView source={source} id={id} /></div>)}
+    </Section>}
     {invocation.status !== "running" && invocation.status !== "incomplete" && <Section title="Changed arguments">
       <ArgumentChanges source={source} beforeId={invocation.inputSnapshotId} afterId={afterId} />
     </Section>}
