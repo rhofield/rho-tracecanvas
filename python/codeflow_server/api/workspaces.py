@@ -1,6 +1,9 @@
+from pathlib import Path
+
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from codeflow_server.analysis.scanner import scan_workspace
 from codeflow_server.workspaces import (
     SourceFile,
     SourceUnavailable,
@@ -51,3 +54,19 @@ def get_source(workspace_id: str, request: Request, path: str = Query(...)) -> S
         raise HTTPException(status_code=404, detail="Workspace not found") from None
     except SourceUnavailable as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
+
+
+class SourceFileEntry(BaseModel):
+    path: str
+    size: int
+    sha256: str
+
+
+@router.get("/{workspace_id}/files")
+def list_source_files(workspace_id: str, request: Request) -> list[SourceFileEntry]:
+    """Project Python files found by a static scan; no project code is executed."""
+    try:
+        workspace = _registry(request).get(workspace_id)
+    except WorkspaceNotFound:
+        raise HTTPException(status_code=404, detail="Workspace not found") from None
+    return [SourceFileEntry(**vars(f)) for f in scan_workspace(Path(workspace.root))]
