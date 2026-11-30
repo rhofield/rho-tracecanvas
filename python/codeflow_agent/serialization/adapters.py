@@ -1,4 +1,4 @@
-"""Type-specific serializers plugged into the snapshot walk (plan section 7.4).
+"""Type-specific serializers plugged into the snapshot walk.
 
 An adapter turns one family of values into a snapshot node. Adapters for
 third-party libraries never import those libraries: a value can only be a
