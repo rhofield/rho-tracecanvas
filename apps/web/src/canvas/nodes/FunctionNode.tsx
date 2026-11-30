@@ -1,6 +1,7 @@
 import { Handle, Position, type Node } from "@xyflow/react";
 import type { WorkflowNode } from "../graph/projection";
 import type { NodeReplayState } from "../../replay/mapping";
+import { docSummary, useSymbolDocs } from "../../analysis/SymbolDocs";
 import "./function-node.css";
 
 export interface FunctionNodeData extends Record<string, unknown> {
@@ -23,7 +24,10 @@ export function FunctionNode({ data, selected }: { data: FunctionFlowNode["data"
   if (replay?.exception) classes.push("function-node--exception");
   if (data.current) classes.push("function-node--current");
   if (selected) classes.push("function-node--selected");
-  return <div className={classes.join(" ")} aria-current={data.current ? "step" : undefined}>
+  const docs = useSymbolDocs(node.symbolId);
+  const summary = docSummary(docs?.docstring);
+  const docsId = `docs-${node.id}`;
+  return <div className={classes.join(" ")} aria-current={data.current ? "step" : undefined} aria-describedby={docs ? docsId : undefined}>
     <Handle id="execution-in" type="target" position={Position.Left} isConnectable={false} />
     <div className="function-node__heading">
       <span className="function-node__icon" aria-hidden="true">ƒ</span>
@@ -35,6 +39,13 @@ export function FunctionNode({ data, selected }: { data: FunctionFlowNode["data"
       <span>{replay && node.count > 1 ? `${replay.reached}/` : ""}{node.count} {node.count === 1 ? "call" : "calls"}</span>
     </div>
     {node.hasChildren && <span className="function-node__nested" title="Double-click to explore nested calls">Nested calls <span aria-hidden="true">↳</span></span>}
+    {docs && <div id={docsId} role="tooltip" className="function-node__docs">
+      {docs.signature && <code className="function-node__signature">{docs.signature}</code>}
+      {docs.status === "missing"
+        ? <p>No longer defined in the current source.</p>
+        : <p className={summary ? undefined : "function-node__muted"}>{summary ?? "No docstring."}</p>}
+      <p className="function-node__muted">{docs.location}{docs.status === "moved" ? " · moved since recording" : ""}</p>
+    </div>}
     <Handle id="execution-out" type="source" position={Position.Right} isConnectable={false} />
   </div>;
 }
