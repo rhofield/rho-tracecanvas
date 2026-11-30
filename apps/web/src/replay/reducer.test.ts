@@ -60,6 +60,17 @@ describe("snapshotAt", () => {
     expect(snapshotAt(t, 999)).toEqual(snapshotAt(t, specs.length));
   });
 
+  it("finishes untraced generator calls where they are reached instead of leaving them running", () => {
+    const tree = treeFromEvents([["call", "test"], ["call", "gen"], ["return", "test"]]);
+    const call = tree.byId.get("gen")!.events[0];
+    (call as { metadata?: object }).metadata = { unsupported: "generator" };
+    const t = buildTimeline(tree);
+    const reached = snapshotAt(t, 2);
+    expect(ids(reached.activeInvocationIds)).toEqual(["test"]);
+    expect(ids(reached.completedInvocationIds)).toEqual(["gen"]);
+    expect(reached.calledEventIds.has(call.id)).toBe(true);
+  });
+
   it("ignores repeated generator calls after completion", () => {
     const t = buildTimeline(treeFromEvents([["call", "gen"], ["return", "gen"], ["call", "gen"]]));
     expect(ids(snapshotAt(t, 3).activeInvocationIds)).toEqual([]);
