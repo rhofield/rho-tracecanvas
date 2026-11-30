@@ -46,6 +46,20 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         help="Stop recording when the trace reaches about N bytes.",
     )
+    group.addoption(
+        "--codeflow-redact-key",
+        action="append",
+        default=[],
+        metavar="REGEX",
+        help="Redact values stored under names matching REGEX (repeatable).",
+    )
+    group.addoption(
+        "--codeflow-redact-value",
+        action="append",
+        default=[],
+        metavar="REGEX",
+        help="Redact captured strings matching REGEX (repeatable).",
+    )
     group.addoption("--codeflow-run-id", metavar="ID", default=None, help="Execution run id.")
     group.addoption("--codeflow-workspace-id", metavar="ID", default="local", help="Workspace id.")
 
@@ -89,7 +103,17 @@ def pytest_configure(config: pytest.Config) -> None:
         raise pytest.UsageError("--codeflow-record requires --codeflow-output=DIR")
     config.pluginmanager.register(_ResultCollector(Path(output)), "codeflow-results")
     from codeflow_agent.recording import TestRecording
+    from codeflow_agent.serialization.redaction import RedactionConfigError, load_redaction
     from codeflow_agent.tracing.recorder import DEFAULT_RECORDING_LIMITS, RecordingLimits
+
+    try:
+        redaction = load_redaction(
+            Path(config.rootpath),
+            keys=config.getoption("codeflow_redact_key"),
+            values=config.getoption("codeflow_redact_value"),
+        )
+    except RedactionConfigError as exc:
+        raise pytest.UsageError(str(exc)) from exc
 
     limits = RecordingLimits(
         max_events=config.getoption("codeflow_max_events") or DEFAULT_RECORDING_LIMITS.max_events,
@@ -104,6 +128,7 @@ def pytest_configure(config: pytest.Config) -> None:
             run_id=config.getoption("codeflow_run_id"),
             workspace_id=config.getoption("codeflow_workspace_id"),
             limits=limits,
+            redaction=redaction,
         ),
         "codeflow-recording",
     )

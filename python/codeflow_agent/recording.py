@@ -19,6 +19,8 @@ from typing import Any
 import pytest
 
 from codeflow_agent.contracts import ExecutionRun, RunStatus, TraceHeader, write_trace
+from codeflow_agent.serialization import Snapshotter
+from codeflow_agent.serialization.redaction import DEFAULT_REDACTION, RedactionRules
 from codeflow_agent.tracing.recorder import (
     DEFAULT_RECORDING_LIMITS,
     Recorder,
@@ -42,8 +44,10 @@ class TestRecording:
         run_id: str | None,
         workspace_id: str,
         limits: RecordingLimits = DEFAULT_RECORDING_LIMITS,
+        redaction: RedactionRules = DEFAULT_REDACTION,
     ) -> None:
         self.limits = limits
+        self.redaction = redaction
         self.output_dir = output_dir
         self.project_root = project_root
         self.run_id = run_id or f"run-{uuid.uuid4().hex}"
@@ -63,7 +67,12 @@ class TestRecording:
     @pytest.hookimpl(wrapper=True)
     def pytest_runtest_call(self, item: pytest.Item) -> Generator[None, Any, Any]:
         self.node_id = item.nodeid
-        self.recorder = Recorder(self.run_id, SourceFilter(self.project_root), limits=self.limits)
+        self.recorder = Recorder(
+            self.run_id,
+            SourceFilter(self.project_root),
+            snapshotter=Snapshotter(redaction=self.redaction),
+            limits=self.limits,
+        )
         self.recorder.start()
         try:
             return (yield)
@@ -87,6 +96,10 @@ class TestRecording:
             "outcomes": self.outcomes,
             "agentVersion": _agent_version(),
             "platform": platform.platform(),
+            "redaction": {
+                "keyPatterns": len(self.redaction.keys),
+                "valuePatterns": len(self.redaction.values),
+            },
         }
         if failure:
             metadata["recorderFailure"] = failure

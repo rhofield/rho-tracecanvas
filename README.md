@@ -42,3 +42,16 @@ uv run codeflow open . # start the server on http://127.0.0.1:7420 and open a br
 ```
 
 `codeflow open PATH` registers PATH as the workspace, serves the API under `/api` and the built UI at `/`. Use `--port` and `--no-browser` as needed. For frontend development, run the server and `npm run dev` side by side.
+
+## Secret redaction
+
+Recorded values are redacted on a best-effort basis before they are written to a trace. By default Codeflow hides values stored under names such as `password`, `token`, `api_key` or `authorization`, and strings that look like secrets (bearer tokens, private keys, JWTs, AWS/GitHub/Slack tokens). Add project rules (regular expressions) in the recorded project's `pyproject.toml`:
+
+```toml
+[tool.codeflow.redaction]
+keys = ["^ssn$", "account_number"]   # names whose values are hidden
+values = ["^acct-[0-9]{8}$"]          # string values that are hidden
+defaults = true                       # false drops the built-in rules
+```
+
+For a single recording, pass `--codeflow-redact-key REGEX` or `--codeflow-redact-value REGEX` (repeatable). Redaction cannot recognise every secret, so treat traces as sensitive.
