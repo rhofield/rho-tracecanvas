@@ -8,6 +8,7 @@ import { projectWorkflow } from "./graph/projection";
 
 const flow = vi.hoisted(() => vi.fn());
 vi.mock("@xyflow/react", () => ({
+  Handle: () => null,
   Position: { Right: "right", Left: "left" }, MarkerType: { ArrowClosed: "arrowclosed" },
   ReactFlow: (props: { nodes: { id: string; data: { label: string } }[] }) => {
     flow(props); return <div>{props.nodes.map(node => <span key={node.id}>{node.data.label}</span>)}</div>;

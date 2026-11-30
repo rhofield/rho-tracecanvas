@@ -1,6 +1,7 @@
 import { useMemo } from "react";
-import { ReactFlow, Position, MarkerType, type Node, type Edge } from "@xyflow/react";
+import { ReactFlow, Position, MarkerType, type Edge } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { FunctionNode, type FunctionFlowNode } from "./nodes/FunctionNode";
 import type { WorkflowGraph, WorkflowNode } from "./graph/projection";
 
 export interface WorkflowCanvasProps {
@@ -9,12 +10,14 @@ export interface WorkflowCanvasProps {
   onNodeDoubleClick?: (node: WorkflowNode) => void;
 }
 
+const nodeTypes = { function: FunctionNode };
+
 /** Read-only rendering boundary; domain graphs stay independent of React Flow. */
 export function WorkflowCanvas({ graph, onNodeClick, onNodeDoubleClick }: WorkflowCanvasProps) {
-  const nodes = useMemo<Node[]>(() => graph.nodes.map((node, index) => ({
-    id: node.id,
+  const nodes = useMemo<FunctionFlowNode[]>(() => graph.nodes.map((node, index) => ({
+    id: node.id, type: "function", width: 240, height: 96,
     data: { label: node.label, workflow: node },
-    position: { x: index * 240, y: 0 },
+    position: { x: index * 320, y: 0 },
     sourcePosition: Position.Right,
     targetPosition: Position.Left,
   })), [graph]);
@@ -25,7 +28,7 @@ export function WorkflowCanvas({ graph, onNodeClick, onNodeDoubleClick }: Workfl
   })), [graph]);
   if (!graph.nodes.length) return <p>No recorded child calls in this scope.</p>;
   return <div className="h-full min-h-80 w-full" aria-label="Execution workflow">
-    <ReactFlow key={graph.rootInvocationId} nodes={nodes} edges={edges} fitView
+    <ReactFlow key={graph.rootInvocationId} nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView
       nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
       deleteKeyCode={null} onNodeClick={(_, node) => onNodeClick?.(node.data.workflow as WorkflowNode)}
       onNodeDoubleClick={(_, node) => onNodeDoubleClick?.(node.data.workflow as WorkflowNode)} />
