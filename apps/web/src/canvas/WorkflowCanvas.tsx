@@ -46,11 +46,13 @@ export function WorkflowCanvas({ graph, recordingId, replay, onNodeClick, onNode
     targetPosition: Position.Left,
   })), [graph, positions, selection, replay]);
   const edges = useMemo<ExecutionFlowEdge[]>(() => graph.edges.map(edge => ({
-    id: edge.id, type: "execution-order", data: { workflow: edge }, sourceHandle: "execution-out", targetHandle: "execution-in", source: edge.source, target: edge.target,
+    id: edge.id, type: "execution-order",
+    data: { workflow: edge, traversed: replay?.traversedEdgeIds.has(edge.id), latest: replay?.latestEdgeId === edge.id },
+    animated: replay?.latestEdgeId === edge.id, sourceHandle: "execution-out", targetHandle: "execution-in", source: edge.source, target: edge.target,
     label: "next", markerEnd: { type: MarkerType.ArrowClosed },
     ariaLabel: `Execution order: ${edge.source} to ${edge.target}`,
     selected: selection.scope === graph.rootInvocationId && selection.edges.has(edge.id),
-  })), [graph, selection]);
+  })), [graph, selection, replay]);
   if (!graph.nodes.length) return <p>No recorded child calls in this scope.</p>;
   if (layout?.key === layoutKey && layout.error) return <p role="alert">Unable to arrange workflow: {layout.error}</p>;
   if (!positions) return <p role="status">Arranging workflow…</p>;
