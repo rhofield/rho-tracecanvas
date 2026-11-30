@@ -17,6 +17,7 @@ from pathlib import Path
 
 from codeflow_agent.discovery import agent_pythonpath, plugin_args
 from codeflow_agent.pytest_plugin import RESULT_FILE
+from codeflow_agent.recording import TRACE_FILE
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,7 @@ class TestRunResult:
     output_dir: Path
     process: PytestResult
     phases: dict[str, dict[str, object]]
+    trace_path: Path | None = None
 
 
 def _outcome(phases: dict[str, dict[str, object]]) -> TestOutcome:
@@ -116,16 +118,20 @@ def run_test(
     python: str = sys.executable,
     timeout: float | None = 300.0,
     env: Mapping[str, str] | None = None,
+    run_id: str | None = None,
 ) -> TestRunResult:
     """Run exactly one pytest node id with recording enabled (TRACE-02)."""
     if not node_id or node_id.startswith("-") or "\n" in node_id:
         raise ValueError(f"Invalid test node id: {node_id!r}")
     output_dir.mkdir(parents=True, exist_ok=True)
+    for stale in (RESULT_FILE, TRACE_FILE):
+        (output_dir / stale).unlink(missing_ok=True)
     process = run_pytest(
         project_root,
         [
             "--codeflow-record",
             f"--codeflow-output={output_dir}",
+            *([f"--codeflow-run-id={run_id}"] if run_id else []),
             "-q",
             "--",
             node_id,
@@ -142,4 +148,7 @@ def run_test(
             if test["nodeId"] == node_id:
                 phases = test["phases"]
     outcome = "timeout" if process.timed_out else _outcome(phases)
-    return TestRunResult(node_id, outcome, output_dir, process, phases)
+    trace = output_dir / TRACE_FILE
+    return TestRunResult(
+        node_id, outcome, output_dir, process, phases, trace if trace.exists() else None
+    )
