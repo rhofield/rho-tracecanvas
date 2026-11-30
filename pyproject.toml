@@ -4,10 +4,17 @@ version = "0.1.0"
 description = "Local-first visual code comprehension from recorded test executions."
 readme = "README.md"
 requires-python = ">=3.11"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Framework :: Pytest",
+    "Environment :: Web Environment",
+]
 dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.30",
     "pydantic>=2.7",
+    # The bundled agent runs tests through pytest (also in Codeflow's own interpreter).
+    "pytest>=8",
 ]
 
 [project.scripts]
@@ -29,6 +36,14 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["python/codeflow_agent", "python/codeflow_server"]
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "hatch_build.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["python", "apps/web/dist", "hatch_build.py", "/README.md"]
+# The built UI is git-ignored; ship it anyway so the wheel can be built from the sdist.
+artifacts = ["apps/web/dist"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

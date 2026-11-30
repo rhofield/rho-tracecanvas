@@ -4,7 +4,12 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from codeflow_agent.contracts.models import Contract, Symbol
-from codeflow_agent.discovery import DiscoveryError, discover_tests
+from codeflow_agent.discovery import (
+    DiscoveryError,
+    InterpreterNotReady,
+    check_interpreter,
+    discover_tests,
+)
 from codeflow_server.analysis.branches import branches_for
 from codeflow_server.analysis.scanner import scan_workspace
 from codeflow_server.analysis.symbols import SymbolIndex
@@ -70,6 +75,18 @@ def trusted_workspace(workspace_id: str, request: Request) -> Workspace:
         ) from None
 
 
+def ready_interpreter(workspace: Workspace, request: Request) -> None:
+    """422 with install advice when the project's Python cannot load the agent."""
+    ready: set[str] = request.app.state.ready_interpreters
+    if workspace.python in ready:
+        return
+    try:
+        check_interpreter(workspace.python)
+    except InterpreterNotReady as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    ready.add(workspace.python)
+
+
 class TestEntry(Contract):
     node_id: str
     name: str
@@ -88,6 +105,7 @@ def list_tests(workspace_id: str, request: Request, refresh: bool = False) -> Te
     workspace = trusted_workspace(workspace_id, request)
     cache: dict[str, TestListing] = request.app.state.test_listings
     if refresh or workspace.id not in cache:
+        ready_interpreter(workspace, request)
         try:
             found = discover_tests(Path(workspace.root), python=workspace.python)
         except DiscoveryError as exc:
