@@ -33,3 +33,10 @@ it("does not infer from lines once the definition moved", async () => {
   expect((await screen.findByRole("note")).textContent).toContain("cannot be inferred");
   expect((await screen.findByRole("listitem", { name: "if at line 2" })).textContent).toContain("Path not recorded.");
 });
+
+it("marks arms not taken when the call's executed lines were recorded", async () => {
+  show(recorded, [{ type: "return", line: 3, metadata: { linesExecuted: [2, 3] } } as unknown as TraceEvent]);
+  const item = await screen.findByRole("listitem", { name: "if at line 2" });
+  expect(item.textContent).toContain("if n < 0 3–3 · taken");
+  expect(item.textContent).toContain("else 5–6 · not taken");
+});
