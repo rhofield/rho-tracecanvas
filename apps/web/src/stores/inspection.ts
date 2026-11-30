@@ -7,11 +7,15 @@ interface InspectionState {
   recording?: Recording;
   /** The selected workflow node. */
   node?: WorkflowNode;
+  /** Which of the node's invocations is inspected; the first one by default. */
+  invocationId?: string;
   setRecording: (recording: Recording | undefined) => void;
   select: (node: WorkflowNode | undefined) => void;
+  selectInvocation: (invocationId: string) => void;
 }
 
 export const useInspectionStore = create<InspectionState>((set) => ({
-  setRecording: (recording) => set({ recording, node: undefined }),
-  select: (node) => set((s) => s.node === node ? {} : { node }),
+  setRecording: (recording) => set({ recording, node: undefined, invocationId: undefined }),
+  select: (node) => set((s) => s.node === node ? {} : { node, invocationId: node?.invocationIds[0] }),
+  selectInvocation: (invocationId) => set((s) => s.node?.invocationIds.includes(invocationId) ? { invocationId } : {}),
 }));
