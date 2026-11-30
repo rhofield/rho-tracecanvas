@@ -26,6 +26,7 @@ from codeflow_agent.contracts.trace_file import (
     EventRecord,
     InvocationRecord,
     SnapshotRecord,
+    SourceRecord,
     SymbolRecord,
     TraceHeader,
 )
@@ -41,6 +42,7 @@ MODELS: list[type[BaseModel]] = [
     InvocationRecord,
     EventRecord,
     SnapshotRecord,
+    SourceRecord,
 ]
 
 
@@ -92,7 +94,14 @@ def build_schema() -> dict[str, Any]:
         ),
         "oneOf": [
             {"$ref": f"#/$defs/{model.__name__}"}
-            for model in (TraceHeader, SymbolRecord, InvocationRecord, EventRecord, SnapshotRecord)
+            for model in (
+                TraceHeader,
+                SymbolRecord,
+                InvocationRecord,
+                EventRecord,
+                SnapshotRecord,
+                SourceRecord,
+            )
         ],
         "x-schema-version": SCHEMA_VERSION,
         "$defs": schema["$defs"],
