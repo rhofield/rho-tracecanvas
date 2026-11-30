@@ -1,0 +1,14 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { ExecutionOrderEdge } from "./ExecutionOrderEdge";
+const bezier = vi.hoisted(() => vi.fn(() => ["M0,0 C30,0 30,20 60,20", 30, 10]));
+const edge = vi.hoisted(() => vi.fn());
+vi.mock("@xyflow/react", () => ({ getBezierPath: bezier, BaseEdge: (props: { label: string }) => { edge(props); return <text>{props.label}</text>; } }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+it("renders a directional Bezier connection with repeated execution count", () => {
+  const props = { id: "a-b", source: "a", target: "b", sourceX: 0, sourceY: 0, targetX: 60, targetY: 20, sourcePosition: "right", targetPosition: "left", markerEnd: "url(#arrow)", data: { workflow: { id: "a-b", type: "next", source: "a", target: "b", count: 3, eventIds: [] } } } as Parameters<typeof ExecutionOrderEdge>[0];
+  render(<svg><ExecutionOrderEdge {...props} /></svg>);
+  expect(bezier).toHaveBeenCalledWith(expect.objectContaining({ sourceX: 0, targetX: 60, curvature: 0.35 }));
+  expect(edge).toHaveBeenCalledWith(expect.objectContaining({ path: "M0,0 C30,0 30,20 60,20", markerEnd: "url(#arrow)", interactionWidth: 20 }));
+  expect(screen.getByText("next ×3")).toBeTruthy();
+});

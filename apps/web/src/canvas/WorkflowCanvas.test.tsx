@@ -8,7 +8,7 @@ import { projectWorkflow } from "./graph/projection";
 
 const flow = vi.hoisted(() => vi.fn());
 vi.mock("@xyflow/react", () => ({
-  Handle: () => null,
+  Handle: () => null, BaseEdge: () => null, getBezierPath: () => ["M0,0 C20,0 20,10 40,10", 20, 5],
   Position: { Right: "right", Left: "left" }, MarkerType: { ArrowClosed: "arrowclosed" },
   ReactFlow: (props: { nodes: { id: string; data: { label: string } }[] }) => {
     flow(props); return <div>{props.nodes.map(node => <span key={node.id}>{node.data.label}</span>)}</div>;
@@ -22,7 +22,7 @@ it("adapts projected nodes and next edges and prevents graph editing", () => {
   render(<WorkflowCanvas graph={graph} onNodeClick={click} />);
   const props = flow.mock.lastCall![0];
   expect(props.nodes.map((node: { id: string }) => node.id)).toEqual(graph.nodes.map(node => node.id));
-  expect(props.edges[0]).toMatchObject({ source: graph.edges[0].source, target: graph.edges[0].target, label: "next" });
+  expect(props.edges[0]).toMatchObject({ source: graph.edges[0].source, target: graph.edges[0].target, label: "next", type: "execution-order", sourceHandle: "execution-out", targetHandle: "execution-in" });
   expect(props).toMatchObject({ nodesDraggable: false, nodesConnectable: false, edgesReconnectable: false, deleteKeyCode: null });
   props.onNodeClick({}, props.nodes[0]);
   expect(click).toHaveBeenCalledWith(graph.nodes[0]);
