@@ -52,3 +52,16 @@ it("steps into, over and out", () => {
   click("Restart");
   expect(position()).toBe("Event 0 / 6");
 });
+
+it("scrubs the timeline backwards and forwards without replaying code", () => {
+  renderPanel();
+  fireEvent.change(screen.getByRole("slider", { name: "Replay timeline" }), { target: { value: "4" } });
+  expect(position()).toBe("Event 4 / 6 · call");
+  expect(screen.getByText("a:completed")).toBeTruthy();
+  expect(screen.getByText("b:active")).toBeTruthy();
+  fireEvent.change(screen.getByRole("slider", { name: "Replay timeline" }), { target: { value: "1" } });
+  expect(screen.getByText("a:pending")).toBeTruthy();
+  click("Jump to end");
+  expect(screen.getByLabelText("Test result")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Next exception" }) as HTMLButtonElement).disabled).toBe(true);
+});
