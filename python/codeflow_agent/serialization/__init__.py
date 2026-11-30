@@ -1,4 +1,4 @@
-"""Bounded, immutable value snapshots (plan section 7.4)."""
+"""Bounded, immutable value snapshots."""
 
 from codeflow_agent.serialization.adapters import BUILTIN_ADAPTERS, ValueAdapter
 from codeflow_agent.serialization.snapshot import (
