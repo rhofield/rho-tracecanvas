@@ -2,7 +2,7 @@
 
 Local-first visual code comprehension: record a pytest execution of a Python project and explore it as an interactive workflow.
 
-See `codeflow-implementation-plan.md` for the full plan.
+See `codeflow-implementation-plan.md` for the full plan and [`docs/known-limitations.md`](docs/known-limitations.md) for what Codeflow does not (yet) record or show.
 
 ## Layout
 
