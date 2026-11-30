@@ -39,12 +39,14 @@ class Repo:
     url: str
     ref: str  # tag or commit, so results are repeatable
     extras: tuple[str, ...] = ()
+    pytest: str = "pytest"  # some suites only work with an older pytest
 
 
 REPOS = [
     Repo("toolz", "https://github.com/pytoolz/toolz.git", "1.0.0"),
     Repo("more-itertools", "https://github.com/more-itertools/more-itertools.git", "v10.5.0"),
-    Repo("boltons", "https://github.com/mahmoud/boltons.git", "24.1.0"),
+    # boltons' conftest uses the `path` hook argument that pytest 8 removed.
+    Repo("boltons", "https://github.com/mahmoud/boltons.git", "24.1.0", pytest="pytest<8"),
     Repo("attrs", "https://github.com/python-attrs/attrs.git", "24.2.0", ("hypothesis",)),
 ]
 
@@ -91,7 +93,7 @@ def prepare(repo: Repo, workdir: Path, python_version: str) -> tuple[Path, str]:
             "--quiet",
             "-p",
             str(venv),
-            "pytest",
+            repo.pytest,
             "pydantic>=2.7",  # imported by the agent inside the project's process
             "-e",
             ".",
