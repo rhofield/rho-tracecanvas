@@ -91,3 +91,38 @@ describe("replayReducer", () => {
     expect(state.execution.activeInvocationIds.size).toBe(0);
   });
 });
+
+describe("playback and stepping", () => {
+  const start = () => createReplayState("run", timeline());
+  const run = (state: ReturnType<typeof start>, ...actions: ReplayAction[]) => actions.reduce(replayReducer, state);
+
+  it("ticks only while playing and pauses at the end", () => {
+    expect(run(start(), { type: "tick" }).cursor).toBe(0);
+    let state = run(start(), { type: "play" });
+    for (let i = 0; i < 20; i++) state = replayReducer(state, { type: "tick" });
+    expect(state.cursor).toBe(specs.length);
+    expect(state.playing).toBe(false);
+  });
+
+  it("pause stops playback and play at the end restarts", () => {
+    expect(run(start(), { type: "play" }, { type: "tick" }, { type: "pause" })).toMatchObject({ cursor: 1, playing: false });
+    expect(run(createReplayState("run", timeline(), specs.length), { type: "play" })).toMatchObject({ cursor: 0, playing: true });
+  });
+
+  it("manual steps pause playback", () => {
+    expect(run(start(), { type: "play" }, { type: "stepForward" })).toMatchObject({ cursor: 1, playing: false });
+  });
+
+  it("steps over a whole call, including a failing one", () => {
+    const atLoad = run(start(), { type: "stepForward" });
+    expect(run(atLoad, { type: "stepOver" }).cursor).toBe(3);
+    expect(run(createReplayState("run", timeline(), 3), { type: "stepOver" }).cursor).toBe(6);
+    expect(run(createReplayState("run", timeline(), 6), { type: "stepOver" }).cursor).toBe(7);
+  });
+
+  it("steps out of the current invocation", () => {
+    expect(run(createReplayState("run", timeline(), 4), { type: "stepOut" }).cursor).toBe(6);
+    expect(run(createReplayState("run", timeline(), 3), { type: "stepOut" }).cursor).toBe(specs.length);
+    expect(run(start(), { type: "stepOut" }).cursor).toBe(1);
+  });
+});
