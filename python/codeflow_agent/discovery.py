@@ -37,8 +37,74 @@ class DiscoveredTest:
 
 
 def agent_pythonpath() -> str:
-    """Directory that makes ``codeflow_agent`` importable in a target interpreter."""
-    return str(Path(codeflow_agent.__file__).resolve().parents[1])
+    """Directory that makes ``codeflow_agent`` importable in a target interpreter.
+
+    When Codeflow is installed, the package's parent is the tool's whole
+    site-packages; putting that on the target's ``PYTHONPATH`` would shadow the
+    project's own dependencies. So the agent is mirrored into a directory that
+    holds nothing else.
+    """
+    package = Path(codeflow_agent.__file__).resolve().parent
+    if (package.parent / "codeflow_server").is_dir() and package.parent.name != "python":
+        return str(_isolated_agent_dir(package))
+    return str(package.parent)
+
+
+def _isolated_agent_dir(package: Path) -> Path:
+    import hashlib
+    import shutil
+
+    digest = hashlib.sha256()
+    for file in sorted(package.rglob("*.py")):
+        digest.update(file.relative_to(package).as_posix().encode())
+        digest.update(file.read_bytes())
+    target = Path(tempfile.gettempdir()) / f"codeflow-agent-{digest.hexdigest()[:16]}"
+    if not (target / "codeflow_agent" / "__init__.py").exists():
+        staging = Path(tempfile.mkdtemp(prefix="codeflow-agent-"))
+        shutil.copytree(
+            package, staging / "codeflow_agent", ignore=shutil.ignore_patterns("__pycache__")
+        )
+        try:
+            staging.rename(target)
+        except OSError:  # another process won the race; its copy is identical
+            shutil.rmtree(staging, ignore_errors=True)
+    return target
+
+
+# Imported by the agent inside the target interpreter.
+AGENT_REQUIREMENTS = ("pytest", "pydantic")
+
+
+class InterpreterNotReady(RuntimeError):
+    """The project's interpreter is missing a package the agent needs."""
+
+
+def check_interpreter(python: str, timeout: float = 30.0) -> None:
+    """Fail with an actionable message unless ``python`` can import the agent's requirements."""
+    import subprocess
+
+    probe = (
+        "import importlib.util, sys\n"
+        f"missing = [m for m in {AGENT_REQUIREMENTS!r} if importlib.util.find_spec(m) is None]\n"
+        "print(' '.join(missing))\n"
+    )
+    try:
+        result = subprocess.run(
+            [python, "-c", probe], capture_output=True, text=True, timeout=timeout, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise InterpreterNotReady(f"Cannot start the project's Python ({python}): {exc}") from None
+    if result.returncode != 0:
+        raise InterpreterNotReady(
+            f"The project's Python ({python}) failed: {result.stderr.strip()}"
+        )
+    missing = result.stdout.split()
+    if missing:
+        raise InterpreterNotReady(
+            f"The project's Python ({python}) is missing {', '.join(missing)}. Install "
+            f"{' and '.join(missing)} into the project environment (pydantic>=2.7), "
+            "or point CODEFLOW_PYTHON at an interpreter that has them."
+        )
 
 
 def plugin_args() -> list[str]:
