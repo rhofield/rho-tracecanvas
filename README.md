@@ -34,7 +34,11 @@ Pick a test in the explorer, press **Record selected test**, then use the replay
 
 ## Install
 
-Build a wheel that contains the server, the recorder and the built UI, then install it as a tool:
+```bash
+pip install tracecanvas          # or: uv tool install tracecanvas / pipx install tracecanvas
+```
+
+To build from source instead, make a wheel that contains the server, the recorder and the built UI, then install it as a tool:
 
 ```bash
 npm install && npm run package          # builds apps/web/dist, then dist/tracecanvas-*.whl
