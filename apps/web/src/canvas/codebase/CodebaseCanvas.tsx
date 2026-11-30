@@ -10,6 +10,7 @@ import { projectCodebase, type ModuleGraphNode, type SymbolGraphNode } from "./c
 import { layoutCodebase, type CodebaseLayout } from "./layout";
 import { RoutedEdge, type RoutedFlowEdge } from "../edges/RoutedEdge";
 import { keepAnchored, type Point } from "../viewport/anchor";
+import { applyMoves, type MovedNodes } from "../viewport/moves";
 import "./codebase.css";
 
 type ModuleFlowNode = Node<{ module: ModuleGraphNode; onToggle: () => void }, "module">;
@@ -40,19 +41,20 @@ function SymbolNode({ data }: { data: SymbolFlowNode["data"] }) {
 
 const nodeTypes = { module: ModuleNode, symbol: SymbolNode };
 const edgeTypes = { routed: RoutedEdge };
+const NO_MOVES: MovedNodes = new Map();
 
 /**
  * Opening or closing a module rearranges the canvas; keep that module's header
  * where it was on screen, at the same zoom, instead of re-framing everything.
  */
-function KeepAnchored({ layout, anchor }: { layout: CodebaseLayout; anchor: MutableRefObject<{ id: string; at: Point } | undefined> }) {
+function KeepAnchored({ layout, moved, anchor }: { layout: CodebaseLayout; moved: MovedNodes; anchor: MutableRefObject<{ id: string; at: Point } | undefined> }) {
   const { getViewport, setViewport } = useReactFlow();
   useLayoutEffect(() => {
     const pending = anchor.current;
     anchor.current = undefined;
-    const after = pending && layout.boxes.get(pending.id);
+    const after = pending && (moved.get(pending.id) ?? layout.boxes.get(pending.id));
     if (pending && after) void setViewport(keepAnchored(getViewport(), pending.at, after));
-  }, [layout, anchor, getViewport, setViewport]);
+  }, [layout, moved, anchor, getViewport, setViewport]);
   return null;
 }
 
@@ -81,6 +83,8 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   // Keep showing the previous arrangement while the next one is computed, so the canvas never unmounts and loses its view.
   const drawn = layout?.positions ? layout.graph : undefined;
   const positions = layout?.positions;
+  // Where the user dragged nodes; kept while modules open and close, cleared by "Reset layout".
+  const [moved, setMoved] = useState<MovedNodes>(NO_MOVES);
   const anchor = useRef<{ id: string; at: Point }>(undefined);
   const toggle = useCallback((path: string) => setExpanded(previous => {
     const next = new Set(previous);
@@ -90,19 +94,22 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   const nodes = useMemo<(ModuleFlowNode | SymbolFlowNode)[]>(() => !drawn || !positions ? [] : drawn.nodes.flatMap((node): (ModuleFlowNode | SymbolFlowNode)[] => {
     const box = positions.boxes.get(node.id);
     if (!box) return [];
-    const common = { id: node.id, position: { x: box.x, y: box.y }, width: box.width, height: box.height, draggable: false, connectable: false };
+    const position = moved.get(node.id) ?? { x: box.x, y: box.y };
+    const common = { id: node.id, position, width: box.width, height: box.height, connectable: false };
     return node.kind === "module"
-      ? [{ ...common, type: "module" as const, data: { module: node, onToggle: () => { anchor.current = { id: node.id, at: { x: box.x, y: box.y } }; toggle(node.path); } }, style: { width: box.width, height: box.height } }]
+      ? [{ ...common, type: "module" as const, data: { module: node, onToggle: () => { anchor.current = { id: node.id, at: position }; toggle(node.path); } }, style: { width: box.width, height: box.height } }]
       : [{ ...common, type: "symbol" as const, parentId: node.parentId, extent: "parent" as const, data: { node, selected: node.id === selectedId } }];
-  }), [drawn, positions, selectedId, toggle]);
+  }), [drawn, positions, moved, selectedId, toggle]);
+  const parentOf = useMemo(() => new Map((drawn?.nodes ?? []).flatMap(n => n.kind === "symbol" ? [[n.id, n.parentId] as const] : [])), [drawn]);
   const edges = useMemo<RoutedFlowEdge[]>(() => (drawn?.edges ?? []).map(edge => ({
     id: edge.id, type: "routed" as const, source: edge.source, target: edge.target, zIndex: 1,
-    data: { route: positions?.routes.get(edge.id) },
+    // A route is only valid while both ends (and the modules holding them) are where the layout put them.
+    data: { route: [edge.source, edge.target].some(id => moved.has(id) || moved.has(parentOf.get(id) ?? "")) ? undefined : positions?.routes.get(edge.id) },
     className: `codebase-edge codebase-edge--${edge.kind}`,
     markerEnd: { type: MarkerType.ArrowClosed },
     label: edge.kind === "call" && edge.count > 1 ? `×${edge.count}` : undefined,
     ariaLabel: edge.kind === "import" ? `${edge.source} imports ${edge.target}` : `${edge.source} calls ${edge.target} (statically inferred)`,
-  })), [drawn, positions]);
+  })), [drawn, positions, moved, parentOf]);
 
   if (!workspaceId) return <p>Open a workspace to see its codebase.</p>;
   const failed = imports.error ?? calls.error ?? index.error;
@@ -115,13 +122,13 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
     <p className="text-xs text-zinc-400">Click a module to show its functions. Dashed lines are imports; solid lines are calls found by reading the source.</p>
     <div className="min-h-80 flex-1" aria-label="Codebase canvas">
       <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView minZoom={0.1}
-        nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
+        nodesDraggable nodeDragThreshold={4} onNodesChange={changeset => { const changes = [...changeset]; setMoved(previous => applyMoves(previous, changes)); }} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
         zoomOnDoubleClick={false} onlyRenderVisibleElements={nodes.length > 200}
         onNodeClick={(_, node) => {
           if (node.type === "symbol") { openSymbol(node.id); showInspector(); }
         }}>
-        <ViewportTools />
-        <KeepAnchored layout={positions} anchor={anchor} />
+        <ViewportTools moved={moved.size > 0} onResetLayout={() => setMoved(NO_MOVES)} />
+        <KeepAnchored layout={positions} moved={moved} anchor={anchor} />
       </ReactFlow>
     </div>
   </div>;

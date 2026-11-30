@@ -7,6 +7,7 @@ import { ViewportTools } from "./ViewportTools";
 import type { WorkflowGraph, WorkflowNode } from "./graph/projection";
 import type { GraphReplay } from "../replay/mapping";
 import { createPositionCache, workflowPositionKey } from "./layout/positions";
+import { applyMoves, type MovedNodes } from "./viewport/moves";
 import { layoutWorkflow, WORKFLOW_NODE_WIDTH, WORKFLOW_NODE_HEIGHT, type WorkflowPositions } from "./layout/elk";
 
 export interface WorkflowCanvasProps {
@@ -23,6 +24,7 @@ const edgeTypes = { "execution-order": ExecutionOrderEdge };
 /** Past this many nodes only what is in view is rendered and edge labels are dropped. */
 export const LARGE_GRAPH_NODES = 100;
 const nodeTypes = { function: FunctionNode };
+const NO_MOVES: MovedNodes = new Map();
 
 /** Read-only rendering boundary; domain graphs stay independent of React Flow. */
 export function WorkflowCanvas({ graph, recordingId, replay, onNodeClick, onNodeSelect, onNodeDoubleClick }: WorkflowCanvasProps) {
@@ -39,6 +41,9 @@ export function WorkflowCanvas({ graph, recordingId, replay, onNodeClick, onNode
     return () => { active = false; };
   }, [graph, recordingId, layoutKey, positionCache]);
   const positions = layout?.key === layoutKey ? layout.positions : undefined;
+  // Nodes the user dragged, for this scope only; a new scope starts from its automatic layout.
+  const [moves, setMoves] = useState<{ key: string; moved: MovedNodes }>({ key: layoutKey, moved: new Map() });
+  const moved = moves.key === layoutKey ? moves.moved : NO_MOVES;
   const large = graph.nodes.length > LARGE_GRAPH_NODES;
   // Reuse unchanged node objects so a replay step re-renders only the nodes whose state moved.
   const previousNodes = useRef(new Map<string, FunctionFlowNode>());
@@ -48,7 +53,7 @@ export function WorkflowCanvas({ graph, recordingId, replay, onNodeClick, onNode
       const next: FunctionFlowNode = {
         id: node.id, type: "function", width: WORKFLOW_NODE_WIDTH, height: WORKFLOW_NODE_HEIGHT,
         data: { label: node.label, workflow: node, replay: replay?.nodes.get(node.id), current: replay?.currentNodeId === node.id },
-        position: positions?.get(node.id) ?? { x: 0, y: 0 },
+        position: moved.get(node.id) ?? positions?.get(node.id) ?? { x: 0, y: 0 },
         selected: selection.scope === graph.rootInvocationId && selection.nodes.has(node.id),
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
@@ -60,7 +65,7 @@ export function WorkflowCanvas({ graph, recordingId, replay, onNodeClick, onNode
     });
     previousNodes.current = reused;
     return result;
-  }, [graph, positions, selection, replay]);
+  }, [graph, positions, moved, selection, replay]);
   const edges = useMemo<ExecutionFlowEdge[]>(() => graph.edges.map(edge => ({
     id: edge.id, type: "execution-order",
     data: { workflow: edge, traversed: replay?.traversedEdgeIds.has(edge.id), latest: replay?.latestEdgeId === edge.id },
@@ -75,14 +80,22 @@ export function WorkflowCanvas({ graph, recordingId, replay, onNodeClick, onNode
   return <div className="h-full min-h-80 w-full" aria-label="Execution workflow">
     <ReactFlow key={`${recordingId}:${graph.rootInvocationId}`} nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView
       onlyRenderVisibleElements={large} minZoom={large ? 0.05 : 0.5}
-      nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
+      nodesDraggable nodeDragThreshold={4} nodesConnectable={false} edgesReconnectable={false}
       panOnDrag panOnScroll={false} zoomOnScroll zoomOnPinch zoomOnDoubleClick={false}
       onSelectionChange={({ nodes: selected }) => onNodeSelect?.(selected[0]?.data.workflow as WorkflowNode | undefined)}
-      onNodesChange={changes => setSelection(previous => ({
+      onNodesChange={changeset => {
+        const changes = [...changeset];
+        setMoves(previous => {
+          const before = previous.key === layoutKey ? previous.moved : NO_MOVES;
+          const after = applyMoves(before, changes);
+          return after === before && previous.key === layoutKey ? previous : { key: layoutKey, moved: after };
+        });
+        setSelection(previous => ({
         scope: graph.rootInvocationId,
         nodes: selectedIds(previous.scope === graph.rootInvocationId ? previous.nodes : new Set(), changes),
         edges: previous.scope === graph.rootInvocationId ? previous.edges : new Set(),
-      }))}
+      }));
+      }}
       onEdgesChange={changes => setSelection(previous => ({
         scope: graph.rootInvocationId,
         nodes: previous.scope === graph.rootInvocationId ? previous.nodes : new Set(),
@@ -90,7 +103,7 @@ export function WorkflowCanvas({ graph, recordingId, replay, onNodeClick, onNode
       }))}
       deleteKeyCode={null} onNodeClick={(_, node) => onNodeClick?.(node.data.workflow as WorkflowNode)}
       onNodeDoubleClick={(_, node) => onNodeDoubleClick?.(node.data.workflow as WorkflowNode)}>
-      <ViewportTools />
+      <ViewportTools moved={moved.size > 0} onResetLayout={() => setMoves({ key: layoutKey, moved: NO_MOVES })} />
     </ReactFlow>
   </div>;
 }
