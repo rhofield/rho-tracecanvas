@@ -4,6 +4,7 @@ import { useLayoutStore } from "./stores/layout";
 import { NodeInspector } from "./inspector/NodeInspector";
 import { SymbolDocsProvider } from "./analysis/SymbolDocs";
 import { SymbolBrowser } from "./inspector/SymbolBrowser";
+import { StaleSourceBanner } from "./analysis/StaleSourceBanner";
 
 function Panel({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
@@ -56,7 +57,7 @@ export function App() {
             <WorkspaceSummary />
           </Panel>
         </div>
-        <Panel title="Canvas"><SymbolDocsProvider><RecordingCanvas /></SymbolDocsProvider></Panel>
+        <Panel title="Canvas"><StaleSourceBanner /><SymbolDocsProvider><RecordingCanvas /></SymbolDocsProvider></Panel>
         {inspectorOpen && (
           <div className="border-l border-zinc-800">
             <Panel title="Inspector"><NodeInspector /></Panel>

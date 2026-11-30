@@ -8,6 +8,7 @@ exception still ``passed`` while the invocations that raised are ``raised``.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import platform
 import time
@@ -112,6 +113,8 @@ class TestRecording:
             }
         if self.xfail:
             metadata["xfail"] = True
+        if self.recorder is not None:
+            metadata["sources"] = source_hashes(self.recorder.source_files)
         header = TraceHeader(
             run=ExecutionRun(
                 id=self.run_id,
@@ -147,3 +150,18 @@ def _agent_version() -> str:
     from codeflow_agent import __version__
 
     return __version__
+
+
+def source_hashes(files: dict[str, str]) -> dict[str, str]:
+    """SHA-256 of each recorded source file, so viewers can tell when it changed (STATIC-08).
+
+    Hashed when the run finishes; a file edited while the test ran is attributed
+    its final contents.
+    """
+    hashes: dict[str, str] = {}
+    for relative, filename in sorted(files.items()):
+        try:
+            hashes[relative] = hashlib.sha256(Path(filename).read_bytes()).hexdigest()
+        except OSError:
+            continue
+    return hashes
