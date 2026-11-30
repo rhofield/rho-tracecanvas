@@ -1,0 +1,57 @@
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from codeflow_server.app import create_app
+from codeflow_server.cli import build_parser, main
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> TestClient:
+    return TestClient(create_app(web_dist=tmp_path / "no-dist"))
+
+
+def test_health(client: TestClient) -> None:
+    assert client.get("/api/health").json()["status"] == "ok"
+
+
+def test_open_and_get_workspace(client: TestClient, tmp_path: Path) -> None:
+    repo = tmp_path / "my_repo"
+    repo.mkdir()
+
+    created = client.post("/api/workspaces", json={"path": str(repo)})
+    assert created.status_code == 201
+    workspace = created.json()
+    assert workspace["name"] == "my_repo"
+
+    assert client.get(f"/api/workspaces/{workspace['id']}").json() == workspace
+    assert client.get("/api/workspaces").json() == [workspace]
+    # Reopening the same folder is idempotent.
+    assert client.post("/api/workspaces", json={"path": str(repo)}).json()["id"] == workspace["id"]
+
+
+def test_open_missing_folder_is_rejected(client: TestClient, tmp_path: Path) -> None:
+    response = client.post("/api/workspaces", json={"path": str(tmp_path / "missing")})
+    assert response.status_code == 400
+
+
+def test_unknown_workspace_is_404(client: TestClient) -> None:
+    assert client.get("/api/workspaces/nope").status_code == 404
+
+
+def test_serves_built_frontend(tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_text("<h1>Codeflow</h1>")
+    client = TestClient(create_app(web_dist=tmp_path))
+    assert "Codeflow" in client.get("/").text
+    assert client.get("/api/health").status_code == 200
+
+
+def test_cli_parses_open_defaults() -> None:
+    args = build_parser().parse_args(["open"])
+    assert (args.path, args.port, args.no_browser) == (".", 7420, False)
+
+
+def test_cli_rejects_missing_folder(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["open", str(tmp_path / "missing"), "--no-browser"]) == 2
+    assert "Not a directory" in capsys.readouterr().err

@@ -1,12 +1,33 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
-afterEach(cleanup);
+function renderApp() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <App />
+    </QueryClientProvider>,
+  );
+}
+
+function mockWorkspaces(body: unknown, ok = true) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok, status: ok ? 200 : 500, json: async () => body })),
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("App", () => {
   it("renders the three-pane layout", () => {
-    render(<App />);
+    mockWorkspaces([]);
+    renderApp();
     expect(screen.getByRole("heading", { name: "Codeflow" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Explorer" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Canvas" })).toBeTruthy();
@@ -14,8 +35,21 @@ describe("App", () => {
   });
 
   it("toggles the inspector", () => {
-    render(<App />);
+    mockWorkspaces([]);
+    renderApp();
     fireEvent.click(screen.getByRole("button", { name: "Hide inspector" }));
     expect(screen.queryByRole("region", { name: "Inspector" })).toBeNull();
+  });
+
+  it("shows the open workspace", async () => {
+    mockWorkspaces([{ id: "abc", name: "basic_project", root: "/repos/basic_project" }]);
+    renderApp();
+    expect(await screen.findByText("basic_project")).toBeTruthy();
+  });
+
+  it("reports an unreachable server", async () => {
+    mockWorkspaces(null, false);
+    renderApp();
+    expect(await screen.findByText("Cannot reach the Codeflow server.")).toBeTruthy();
   });
 });
