@@ -61,7 +61,13 @@ uv sync
 
 Run everything CI runs (ESLint, Ruff, type checks, Vitest and pytest) with `npm run check`, or pieces of it with `npm run lint`, `npm test` and `uv run pytest`. Format Python with `uv run ruff format .`.
 
-Start the frontend dev server with `npm run dev` (it proxies `/api` to the local server on port 7420).
+Start the frontend dev server with `npm run dev` (it proxies `/api` to the local server on port 7420). The server requires a session token, so give both processes the same one:
+
+```bash
+export CODEFLOW_TOKEN=dev-only-token
+uv run codeflow open . --no-browser   # terminal 1
+npm run dev                          # terminal 2
+```
 
 ## Running
 
@@ -78,7 +84,7 @@ npm run build          # build the frontend once
 uv run codeflow open . # start the server on http://127.0.0.1:7420 and open a browser
 ```
 
-`codeflow open PATH` registers PATH as the workspace, serves the API under `/api` and the built UI at `/`. Use `--port` and `--no-browser` as needed. For frontend development, run the server and `npm run dev` side by side.
+`codeflow open PATH` registers PATH as the workspace, serves the API under `/api` and the built UI at `/`. The URL it prints contains a session token for that launch. The server only accepts API requests that carry the token, come from its own origin and name it in the `Host` header, so other websites cannot drive it. Use `--port` and `--no-browser` as needed. For frontend development, run the server and `npm run dev` side by side.
 
 ## Secret redaction
 
