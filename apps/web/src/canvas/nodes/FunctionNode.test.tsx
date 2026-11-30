@@ -1,6 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { FunctionNode } from "./FunctionNode";
+import { cardPosition, FunctionNode } from "./FunctionNode";
 import type { WorkflowNode } from "../graph/projection";
 import { SymbolDocsContext } from "../../analysis/SymbolDocs";
 vi.mock("@xyflow/react", () => ({ Handle: ({ id }: { id: string }) => <span data-testid={id} />, Position: { Left: "left", Right: "right" } }));
@@ -51,4 +51,20 @@ it("notes moved and missing definitions in the hover card", () => {
 it("has no hover card without documentation", () => {
   render(<FunctionNode data={{ workflow, label: workflow.label }} />);
   expect(screen.queryByRole("tooltip")).toBeNull();
+});
+it("shows the visible card on the page while hovered", () => {
+  render(<SymbolDocsContext.Provider value={() => ({ status: "exact", signature: "def f()", location: "m.py:1" })}><FunctionNode data={{ workflow, label: workflow.label }} /></SymbolDocsContext.Provider>);
+  expect(document.body.querySelector(".function-node__docs")).toBeNull();
+  fireEvent.mouseEnter(screen.getByText("calculate_total").closest(".function-node")!);
+  const card = document.body.querySelector<HTMLElement>(".function-node__docs")!;
+  expect(card.parentElement).toBe(document.body);
+  expect(card.textContent).toBe("def f()No docstring.m.py:1");
+  fireEvent.mouseLeave(screen.getByText("calculate_total").closest(".function-node")!);
+  expect(document.body.querySelector(".function-node__docs")).toBeNull();
+});
+it("places the card inside the window", () => {
+  const rect = (left: number, top: number) => ({ left, top, bottom: top + 96, right: left + 240 }) as DOMRect;
+  expect(cardPosition(rect(100, 100), { width: 1000, height: 800 })).toEqual({ left: 100, top: 204 });
+  expect(cardPosition(rect(900, 100), { width: 1000, height: 800 })).toEqual({ left: 672, top: 204 });
+  expect(cardPosition(rect(100, 700), { width: 1000, height: 800 })).toEqual({ left: 100, bottom: 108 });
 });
