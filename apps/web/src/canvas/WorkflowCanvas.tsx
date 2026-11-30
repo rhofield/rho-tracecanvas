@@ -5,6 +5,7 @@ import { ExecutionOrderEdge, type ExecutionFlowEdge } from "./edges/ExecutionOrd
 import { FunctionNode, type FunctionFlowNode } from "./nodes/FunctionNode";
 import { ViewportTools } from "./ViewportTools";
 import type { WorkflowGraph, WorkflowNode } from "./graph/projection";
+import { createPositionCache, workflowPositionKey } from "./layout/positions";
 import { layoutWorkflow, WORKFLOW_NODE_WIDTH, WORKFLOW_NODE_HEIGHT, type WorkflowPositions } from "./layout/elk";
 
 export interface WorkflowCanvasProps {
@@ -20,17 +21,19 @@ const nodeTypes = { function: FunctionNode };
 
 /** Read-only rendering boundary; domain graphs stay independent of React Flow. */
 export function WorkflowCanvas({ graph, recordingId, onNodeClick, onNodeSelect, onNodeDoubleClick }: WorkflowCanvasProps) {
-  const [layout, setLayout] = useState<{ graph: WorkflowGraph; positions?: WorkflowPositions; error?: string }>();
+  const [positionCache] = useState(() => createPositionCache(layoutWorkflow));
+  const layoutKey = workflowPositionKey(recordingId, graph);
+  const [layout, setLayout] = useState<{ key: string; positions?: WorkflowPositions; error?: string }>();
   const [selection, setSelection] = useState({ scope: graph.rootInvocationId, nodes: new Set<string>(), edges: new Set<string>() });
   useEffect(() => {
     let active = true;
-    void layoutWorkflow(graph).then(
-      positions => { if (active) setLayout({ graph, positions }); },
-      error => { if (active) setLayout({ graph, error: error instanceof Error ? error.message : "Layout failed" }); },
+    void positionCache.getPositions(recordingId, graph).then(
+      positions => { if (active) setLayout({ key: layoutKey, positions }); },
+      error => { if (active) setLayout({ key: layoutKey, error: error instanceof Error ? error.message : "Layout failed" }); },
     );
     return () => { active = false; };
-  }, [graph]);
-  const positions = layout?.graph === graph ? layout.positions : undefined;
+  }, [graph, recordingId, layoutKey, positionCache]);
+  const positions = layout?.key === layoutKey ? layout.positions : undefined;
   const nodes = useMemo<FunctionFlowNode[]>(() => graph.nodes.map(node => ({
     id: node.id, type: "function", width: WORKFLOW_NODE_WIDTH, height: WORKFLOW_NODE_HEIGHT,
     data: { label: node.label, workflow: node },
@@ -46,7 +49,7 @@ export function WorkflowCanvas({ graph, recordingId, onNodeClick, onNodeSelect, 
     selected: selection.scope === graph.rootInvocationId && selection.edges.has(edge.id),
   })), [graph, selection]);
   if (!graph.nodes.length) return <p>No recorded child calls in this scope.</p>;
-  if (layout?.graph === graph && layout.error) return <p role="alert">Unable to arrange workflow: {layout.error}</p>;
+  if (layout?.key === layoutKey && layout.error) return <p role="alert">Unable to arrange workflow: {layout.error}</p>;
   if (!positions) return <p role="status">Arranging workflow…</p>;
   return <div className="h-full min-h-80 w-full" aria-label="Execution workflow">
     <ReactFlow key={`${recordingId}:${graph.rootInvocationId}`} nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView
