@@ -25,8 +25,9 @@ function CanvasArea() {
         className={`px-2 py-1 ${view === name ? "border-b-2 border-blue-400 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{label}</button>)}
     </div>
     {/* Both stay mounted so switching views keeps the loaded recording and replay position. */}
-    <div className={view === "replay" ? "flex min-h-0 flex-1 flex-col" : "hidden"}><StaleSourceBanner /><SymbolDocsProvider><RecordingCanvas /></SymbolDocsProvider></div>
-    {view === "codebase" && <div className="min-h-0 flex-1"><CodebaseCanvas workspaceId={workspace?.id} /></div>}
+    {/* data-canvas-fullscreen: what the canvas fullscreen control enlarges, replay controls included. */}
+    <div data-canvas-fullscreen className={view === "replay" ? "flex min-h-0 flex-1 flex-col" : "hidden"}><StaleSourceBanner /><SymbolDocsProvider><RecordingCanvas /></SymbolDocsProvider></div>
+    {view === "codebase" && <div data-canvas-fullscreen className="min-h-0 flex-1"><CodebaseCanvas workspaceId={workspace?.id} /></div>}
   </div>;
 }
 
