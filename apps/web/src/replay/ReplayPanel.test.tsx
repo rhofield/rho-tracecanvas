@@ -65,3 +65,16 @@ it("scrubs the timeline backwards and forwards without replaying code", () => {
   expect(screen.getByLabelText("Test result")).toBeTruthy();
   expect((screen.getByRole("button", { name: "Next exception" }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("changes playback speed while playing", () => {
+  renderPanel();
+  fireEvent.change(screen.getByLabelText("Speed"), { target: { value: "4" } });
+  click("Play");
+  for (let i = 0; i < 4; i++) act(() => { vi.advanceTimersByTime(BASE_STEP_MS / 4); });
+  expect(position()).toMatch(/^Event 4 \//);
+  fireEvent.change(screen.getByLabelText("Speed"), { target: { value: "0.25" } });
+  act(() => { vi.advanceTimersByTime(BASE_STEP_MS * 3); });
+  expect(position()).toMatch(/^Event 4 \//);
+  act(() => { vi.advanceTimersByTime(BASE_STEP_MS); });
+  expect(position()).toMatch(/^Event 5 \//);
+});

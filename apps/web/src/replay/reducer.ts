@@ -22,7 +22,10 @@ export type ReplayAction =
   | { type: "restart" }
   /** Move to just after the next recorded exception, wrapping to the first. */
   | { type: "jumpToException" }
-  | { type: "jumpToEnd" };
+  | { type: "jumpToEnd" }
+  | { type: "setSpeed"; speed: number };
+
+export const REPLAY_SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
 
 export function createReplayState(runId: string, timeline: ReplayTimeline, cursor = 0): ReplayState {
   const at = clampCursor(timeline, cursor);
@@ -62,6 +65,10 @@ export function replayReducer(state: ReplayState, action: ReplayAction): ReplayS
       let index = events.findIndex((_, i) => i >= state.cursor && isException(i));
       if (index < 0) index = events.findIndex((_, i) => isException(i));
       return index < 0 ? state : pause(moveTo(state, index + 1));
+    }
+    case "setSpeed": {
+      const speed = REPLAY_SPEEDS.find(option => option === action.speed);
+      return speed === undefined || speed === state.speed ? state : { ...state, speed };
     }
     case "jumpToEnd":
       return pause(moveTo(state, state.timeline.events.length));
