@@ -257,3 +257,58 @@ def list_branches(
         )
         for p in points
     ]
+
+
+class ModuleEntry(Contract):
+    path: str
+    module_id: str
+    symbol_count: int
+
+
+class ModuleImportEntry(Contract):
+    source_path: str
+    target_path: str
+    line: int
+
+
+class ImportGraph(Contract):
+    modules: list[ModuleEntry]
+    imports: list[ModuleImportEntry]
+
+
+@router.get("/{workspace_id}/imports")
+def import_graph(workspace_id: str, request: Request) -> ImportGraph:
+    """Project files and the imports between them, from parsed source."""
+    index = _symbol_index(workspace_id, request)
+    modules = []
+    for path, entry in sorted(index.files.items()):
+        module = next((s for s in entry.symbols if s.kind == "module"), None)
+        if module is None:
+            continue
+        count = sum(1 for s in entry.symbols if s.kind != "module")
+        modules.append(ModuleEntry(path=path, module_id=module.id, symbol_count=count))
+    return ImportGraph(
+        modules=modules,
+        imports=[ModuleImportEntry(**vars(i)) for i in index.imports],
+    )
+
+
+class StaticCall(Contract):
+    caller_id: str
+    callee_id: str
+    count: int
+    lines: list[int]
+    provenance: str = "statically_inferred"
+
+
+@router.get("/{workspace_id}/calls")
+def call_graph(workspace_id: str, request: Request) -> list[StaticCall]:
+    """Statically resolved calls between project symbols; unresolved calls are left out."""
+    index = _symbol_index(workspace_id, request)
+    lines: dict[tuple[str, str], list[int]] = {}
+    for ref in index.references:
+        lines.setdefault((ref.caller_id, ref.callee_id), []).append(ref.line)
+    return [
+        StaticCall(caller_id=caller, callee_id=callee, count=len(at), lines=at)
+        for (caller, callee), at in lines.items()
+    ]
