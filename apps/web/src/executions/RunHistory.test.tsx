@@ -52,7 +52,7 @@ it("lists previous runs and opens one on the canvas", async () => {
   const [opened, missing] = screen.getAllByRole("button", { name: "test_total" });
   expect((missing as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(opened);
-  expect(await screen.findByText("checkout")).toBeTruthy();
+  expect((await screen.findAllByText("checkout")).length).toBeGreaterThan(0);
 });
 
 it("records the selected test and opens it when it finishes", async () => {
@@ -65,7 +65,7 @@ it("records the selected test and opens it when it finishes", async () => {
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/runs", expect.objectContaining({ method: "POST" })));
   expect(await screen.findByRole("button", { name: /Recording test_total/ })).toBeTruthy();
   state = "passed";
-  expect(await screen.findByText("checkout", {}, { timeout: 3000 })).toBeTruthy();
+  expect((await screen.findAllByText("checkout", {}, { timeout: 3000 })).length).toBeGreaterThan(0);
   expect(useRunView.getState().openRunId).toBe("run-1");
 });
 

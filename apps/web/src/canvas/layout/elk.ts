@@ -33,9 +33,45 @@ export function sequenceLayout(graph: WorkflowGraph): WorkflowPositions {
   }));
 }
 
+const TREE_GAP_Y = 24;
+
+/**
+ * Call trees read left to right by depth and top to bottom in execution
+ * order: each leaf takes the next row and a caller sits level with its first
+ * call. Linear time, so large trees never wait on ELK.
+ */
+export function treeLayout(graph: WorkflowGraph): WorkflowPositions {
+  const children = new Map<string, string[]>();
+  const hasParent = new Set<string>();
+  for (const edge of graph.edges) {
+    if (edge.type !== "call") continue;
+    const list = children.get(edge.source) ?? [];
+    list.push(edge.target);
+    children.set(edge.source, list);
+    hasParent.add(edge.target);
+  }
+  const positions: WorkflowPositions = new Map();
+  let row = 0;
+  for (const root of graph.nodes) {
+    if (hasParent.has(root.id)) continue;
+    // Iterative pre-order walk: deep call stacks must not overflow the JS stack.
+    const stack: [string, number][] = [[root.id, 0]];
+    while (stack.length > 0) {
+      const [id, depth] = stack.pop()!;
+      if (positions.has(id)) continue;
+      positions.set(id, { x: depth * (WORKFLOW_NODE_WIDTH + GAP_X), y: row * (WORKFLOW_NODE_HEIGHT + TREE_GAP_Y) });
+      const kids = children.get(id) ?? [];
+      if (kids.length === 0) row += 1;
+      for (let i = kids.length - 1; i >= 0; i--) stack.push([kids[i], depth + 1]);
+    }
+  }
+  return positions;
+}
+
 /** Layout only topology: labels, execution status and replay events cannot move nodes. */
 export async function layoutWorkflow(graph: WorkflowGraph): Promise<WorkflowPositions> {
   if (graph.nodes.length === 0) return new Map();
+  if (graph.kind === "tree") return treeLayout(graph);
   if (graph.nodes.length > SEQUENCE_LAYOUT_THRESHOLD) return sequenceLayout(graph);
 
   const result = await (await getElk()).layout({
