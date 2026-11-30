@@ -1,6 +1,6 @@
 [project]
 name = "rho-tracecanvas"
-version = "0.1.0"
+version = "0.1.1"
 description = "Local-first visual code comprehension from recorded test executions."
 readme = "README.md"
 license = { text = "MIT" }
