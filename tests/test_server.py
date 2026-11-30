@@ -121,3 +121,26 @@ def test_navigates_symbol_callers_and_callees(client: TestClient, tmp_path: Path
     callees = client.get(url, params={"symbol": "py:m.py::a"}).json()["callees"]
     assert [c["symbol"]["name"] for c in callees] == ["b"]
     assert client.get(url, params={"symbol": "py:m.py::zzz"}).status_code == 404
+
+
+def test_lists_branch_points_for_a_symbol(client: TestClient, tmp_path: Path) -> None:
+    repo = tmp_path / "branch_repo"
+    repo.mkdir()
+    (repo / "m.py").write_text("def f(x):\n    if x:\n        return 1\n    return 2\n")
+    workspace = client.post("/api/workspaces", json={"path": str(repo)}).json()
+    url = f"/api/workspaces/{workspace['id']}/branches"
+
+    points = client.get(url, params={"symbol": "py:m.py::f"}).json()
+    assert points == [
+        {
+            "id": "py:m.py::f#L2",
+            "symbolId": "py:m.py::f",
+            "kind": "if",
+            "line": 2,
+            "arms": [
+                {"label": "if x", "startLine": 3, "endLine": 3},
+                {"label": "(no else)", "startLine": None, "endLine": None},
+            ],
+        }
+    ]
+    assert client.get(url, params={"symbol": "py:m.py::nope"}).status_code == 404
