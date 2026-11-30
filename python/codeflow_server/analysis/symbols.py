@@ -17,6 +17,7 @@ from codeflow_agent.contracts.models import Symbol, SymbolKind
 from codeflow_agent.tracing.recorder import WORKING_TREE_REVISION
 
 from .scanner import ScannedFile, content_hash, iter_source_files
+from .signatures import docstring, signature
 
 _FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 _ScopeNode = _FunctionNode | ast.ClassDef | ast.Lambda
@@ -124,8 +125,7 @@ class _Collector(ast.NodeVisitor):
         )
 
     def details(self, node: ast.AST) -> dict[str, str | None]:
-        """Extra fields for a symbol; extended by signature/docstring extraction."""
-        return {}
+        return {"signature": signature(node), "docstring": docstring(node)}
 
     def _visit_scope(self, node: _ScopeNode, name: str, kind: SymbolKind) -> None:
         prefix, parent_id, parent_is_class = self._scopes[-1]
