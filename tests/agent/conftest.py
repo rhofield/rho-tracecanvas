@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from codeflow_agent.contracts import EventRecord, InvocationRecord, SymbolRecord
-from codeflow_agent.tracing.recorder import Recorder
-from codeflow_agent.tracing.source_filter import SourceFilter
+from tracecanvas_agent.contracts import EventRecord, InvocationRecord, SymbolRecord
+from tracecanvas_agent.tracing.recorder import Recorder
+from tracecanvas_agent.tracing.source_filter import SourceFilter
 
 _counter = itertools.count()
 

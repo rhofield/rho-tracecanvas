@@ -3,7 +3,7 @@
 `scripts/real_repos.py` clones pinned releases of open-source projects, installs each
 into its own virtualenv (with pytest and pydantic for the agent), collects the tests and
 records an evenly spread sample. For each sampled test it compares the outcome without
-Codeflow to the outcome while recording (the primary invariant), and validates the
+TraceCanvas to the outcome while recording (the primary invariant), and validates the
 trace against the contracts.
 
 ```bash
@@ -38,8 +38,8 @@ includes interpreter start-up and is only a rough guide.
   limit are usable but heavy.
 - **Old suites may need an older pytest.** boltons 24.1.0's `conftest.py` uses the `path`
   hook argument removed in pytest 8, so collection fails with pytest 9. That is the
-  project's incompatibility, not Codeflow's; the harness pins `pytest<8` for it, and the
+  project's incompatibility, not TraceCanvas's; the harness pins `pytest<8` for it, and the
   agent works with pytest 7.
 - **The project interpreter needs pydantic.** None of these projects depend on it, so
-  the harness installs it. In normal use Codeflow reports a missing pydantic clearly
+  the harness installs it. In normal use TraceCanvas reports a missing pydantic clearly
   (APP-08).

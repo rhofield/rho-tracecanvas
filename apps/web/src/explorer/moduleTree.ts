@@ -1,4 +1,4 @@
-import type { Symbol as CodeSymbol } from "@codeflow/contracts";
+import type { Symbol as CodeSymbol } from "@tracecanvas/contracts";
 
 export interface SymbolEntry { symbol: CodeSymbol; children: SymbolEntry[]; }
 export interface FileEntry { kind: "file"; name: string; path: string; symbols: SymbolEntry[]; isTest: boolean; }

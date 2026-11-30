@@ -1,4 +1,4 @@
-import type { Invocation, TraceEvent, TraceLine } from "@codeflow/contracts";
+import type { Invocation, TraceEvent, TraceLine } from "@tracecanvas/contracts";
 import { buildInvocationTree } from "../canvas/graph/invocationTree";
 
 export type EventSpec = [type: TraceEvent["type"], invocationId: string];

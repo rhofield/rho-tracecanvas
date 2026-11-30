@@ -1,6 +1,6 @@
 import textwrap
 
-from codeflow_server.analysis.branches import index_branches
+from tracecanvas_server.analysis.branches import index_branches
 
 SOURCE = textwrap.dedent(
     """\

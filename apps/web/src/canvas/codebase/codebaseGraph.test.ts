@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Symbol as CodeSymbol } from "@codeflow/contracts";
+import type { Symbol as CodeSymbol } from "@tracecanvas/contracts";
 import type { ImportGraph, StaticCall } from "../../api/codebase";
 import { moduleNodeId, projectCodebase } from "./codebaseGraph";
 import { layoutCodebase } from "./layout";

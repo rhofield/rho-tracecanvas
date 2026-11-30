@@ -3,8 +3,8 @@ import textwrap
 
 import pytest
 
-from codeflow_server.analysis.signatures import signature
-from codeflow_server.analysis.symbols import index_source
+from tracecanvas_server.analysis.signatures import signature
+from tracecanvas_server.analysis.symbols import index_source
 
 
 def _sig(source: str) -> str | None:

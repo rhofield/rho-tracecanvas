@@ -11,6 +11,6 @@
 [data-canvas-expanded] > :last-child { flex: 1 1 auto; min-height: 0; }
 
 /* Monaco source viewer (inspector) */
-.codeflow-symbol-range { background: rgb(59 130 246 / 0.12); }
-.codeflow-symbol-gutter { border-left: 3px solid rgb(59 130 246 / 0.8); }
-.codeflow-mark-line { background: rgb(248 113 113 / 0.2); }
+.tracecanvas-symbol-range { background: rgb(59 130 246 / 0.12); }
+.tracecanvas-symbol-gutter { border-left: 3px solid rgb(59 130 246 / 0.8); }
+.tracecanvas-mark-line { background: rgb(248 113 113 / 0.2); }

@@ -2,8 +2,8 @@ import sys
 import textwrap
 from pathlib import Path
 
-from codeflow_agent.tracing.source_filter import SourceFilter
-from codeflow_server.analysis.symbols import build_index, index_source, symbol_id
+from tracecanvas_agent.tracing.source_filter import SourceFilter
+from tracecanvas_server.analysis.symbols import build_index, index_source, symbol_id
 
 SOURCE = textwrap.dedent(
     """\

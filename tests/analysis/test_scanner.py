@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from codeflow_server.analysis.scanner import content_hash, scan_workspace
+from tracecanvas_server.analysis.scanner import content_hash, scan_workspace
 
 
 def _write(root: Path, rel: str, text: str = "x = 1\n") -> None:

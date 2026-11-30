@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-import codeflow_agent
-from codeflow_agent.tracing.source_filter import SourceFilter
+import tracecanvas_agent
+from tracecanvas_agent.tracing.source_filter import SourceFilter
 
 
 @pytest.fixture
@@ -53,10 +53,10 @@ def test_excludes_stdlib_and_installed_packages(project: Path) -> None:
     assert not f.includes(str(Path(sysconfig.get_paths()["stdlib"]) / "os.py"))
 
 
-def test_excludes_codeflow_itself_even_inside_root() -> None:
-    root = Path(codeflow_agent.__file__).resolve().parents[2]
+def test_excludes_tracecanvas_itself_even_inside_root() -> None:
+    root = Path(tracecanvas_agent.__file__).resolve().parents[2]
     f = SourceFilter(root)
-    assert not f.includes(codeflow_agent.__file__)
+    assert not f.includes(tracecanvas_agent.__file__)
     assert f.includes(str(root / "examples/basic_project/orders/checkout.py"))
 
 

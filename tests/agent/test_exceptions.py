@@ -1,6 +1,6 @@
 import pytest
 
-from codeflow_agent.contracts import SnapshotRecord
+from tracecanvas_agent.contracts import SnapshotRecord
 
 SOURCE = """
 class InvalidOrder(ValueError):
@@ -132,7 +132,7 @@ def test_chained_cause_is_recorded(trace) -> None:
 
 
 def test_recorder_failure_does_not_break_the_traced_code(trace, monkeypatch) -> None:
-    from codeflow_agent.serialization import Snapshotter
+    from tracecanvas_agent.serialization import Snapshotter
 
     def broken(self, value):
         raise RuntimeError("serializer bug")

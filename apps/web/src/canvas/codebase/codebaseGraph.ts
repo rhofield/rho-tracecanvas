@@ -1,4 +1,4 @@
-import type { Symbol as CodeSymbol } from "@codeflow/contracts";
+import type { Symbol as CodeSymbol } from "@tracecanvas/contracts";
 import type { ImportGraph, StaticCall } from "../../api/codebase";
 
 export interface ModuleGraphNode {

@@ -1,6 +1,6 @@
-import codeflow_agent
-import codeflow_server
+import tracecanvas_agent
+import tracecanvas_server
 
 
 def test_packages_importable() -> None:
-    assert codeflow_agent.__version__ == codeflow_server.__version__
+    assert tracecanvas_agent.__version__ == tracecanvas_server.__version__
