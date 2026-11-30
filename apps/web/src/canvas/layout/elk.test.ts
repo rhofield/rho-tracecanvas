@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WorkflowGraph } from "../graph/projection";
-import { layoutWorkflow, WORKFLOW_NODE_WIDTH, WORKFLOW_NODE_HEIGHT } from "./elk";
+import { layoutWorkflow, SEQUENCE_LAYOUT_THRESHOLD, WORKFLOW_NODE_WIDTH, WORKFLOW_NODE_HEIGHT } from "./elk";
 
 function graph(ids: string[], connections: [string, string][]): WorkflowGraph {
   return {
@@ -50,5 +50,35 @@ describe("layoutWorkflow", () => {
 
   it("returns no positions for an empty scope", async () => {
     expect(await layoutWorkflow(graph([], []))).toEqual(new Map());
+  });
+
+  const chain = (n: number) => {
+    const ids = Array.from({ length: n }, (_, i) => `n${i}`);
+    return graph(ids, ids.slice(1).map((id, i) => [ids[i], id] as [string, string]));
+  };
+
+  it("arranges 100 nodes within the 1 s rendering budget", async () => {
+    const started = performance.now();
+    const positions = await layoutWorkflow(chain(100));
+    expect(positions.size).toBe(100);
+    expect(performance.now() - started).toBeLessThan(1000);
+    // Wrapped into rows rather than one 30,000 px line.
+    const xs = [...positions.values()].map(p => p.x), ys = [...positions.values()].map(p => p.y);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(8000);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(WORKFLOW_NODE_HEIGHT * 3);
+  });
+
+  it("lays very large scopes out in execution-order rows without overlaps", async () => {
+    const n = SEQUENCE_LAYOUT_THRESHOLD + 100;
+    const started = performance.now();
+    const positions = await layoutWorkflow(chain(n));
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(positions.size).toBe(n);
+    const cells = new Set([...positions.values()].map(p => `${p.x},${p.y}`));
+    expect(cells.size).toBe(n);
+    // Rows snake so consecutive calls stay next to each other.
+    const first = positions.get("n7")!, second = positions.get("n8")!;
+    expect(second.x).toBe(first.x);
+    expect(second.y).toBeGreaterThan(first.y + WORKFLOW_NODE_HEIGHT);
   });
 });
