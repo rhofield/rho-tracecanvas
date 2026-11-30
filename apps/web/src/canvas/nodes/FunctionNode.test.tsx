@@ -20,3 +20,17 @@ it.each(["running", "raised", "incomplete"] as const)("communicates %s without r
   expect(screen.getByText("1 call")).toBeTruthy();
   expect(screen.queryByText("Nested calls")).toBeNull();
 });
+it.each([
+  ["pending", "Not reached"], ["active", "Running"], ["completed", "Completed"], ["failed", "Failed"],
+] as const)("shows replay state %s as text and class", (state, label) => {
+  const { container } = render(<FunctionNode data={{ workflow, label: workflow.label, replay: { state, exception: false, reached: 1 } }} />);
+  expect(screen.getByText(label)).toBeTruthy();
+  expect(screen.queryByText("Returned")).toBeNull();
+  expect(screen.getByText("1/2 calls")).toBeTruthy();
+  expect(container.firstElementChild!.className).toContain(`function-node--replay-${state}`);
+});
+it("flags an exception and the current replay step", () => {
+  const { container } = render(<FunctionNode data={{ workflow, label: workflow.label, current: true, replay: { state: "active", exception: true, reached: 1 } }} />);
+  expect(screen.getByText("Exception")).toBeTruthy();
+  expect(container.firstElementChild!.getAttribute("aria-current")).toBe("step");
+});
