@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NodeChangeset, EdgeChangeset } from "@xyflow/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { WorkflowCanvas } from "./WorkflowCanvas";
 import { RecordingCanvas } from "./RecordingCanvas";
@@ -7,7 +8,8 @@ import { buildInvocationTree } from "./graph/invocationTree";
 import { projectWorkflow } from "./graph/projection";
 
 const flow = vi.hoisted(() => vi.fn());
-vi.mock("@xyflow/react", () => ({
+vi.mock("@xyflow/react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@xyflow/react")>(),
   Handle: () => null, BaseEdge: () => null, getBezierPath: () => ["M0,0 C20,0 20,10 40,10", 20, 5],
   Position: { Right: "right", Left: "left" }, MarkerType: { ArrowClosed: "arrowclosed" },
   ReactFlow: (props: { nodes: { id: string; data: { label: string } }[] }) => {
@@ -16,16 +18,58 @@ vi.mock("@xyflow/react", () => ({
 }));
 afterEach(() => { cleanup(); flow.mockClear(); });
 const lines = traceFromCalls([{ id: "root", fn: "test" }, { id: "a", fn: "validate", parent: "root" }, { id: "b", fn: "respond", parent: "root" }]);
-it("adapts projected nodes and next edges and prevents graph editing", () => {
+it("adapts projected nodes and next edges and prevents graph editing", async () => {
   const graph = projectWorkflow(buildInvocationTree(lines), "root");
   const click = vi.fn();
   render(<WorkflowCanvas graph={graph} onNodeClick={click} />);
+  await waitFor(() => expect(flow).toHaveBeenCalled());
   const props = flow.mock.lastCall![0];
   expect(props.nodes.map((node: { id: string }) => node.id)).toEqual(graph.nodes.map(node => node.id));
   expect(props.edges[0]).toMatchObject({ source: graph.edges[0].source, target: graph.edges[0].target, label: "next", type: "execution-order", sourceHandle: "execution-out", targetHandle: "execution-in" });
   expect(props).toMatchObject({ nodesDraggable: false, nodesConnectable: false, edgesReconnectable: false, deleteKeyCode: null });
   props.onNodeClick({}, props.nodes[0]);
   expect(click).toHaveBeenCalledWith(graph.nodes[0]);
+  expect(props.nodes[1].position.x).toBeGreaterThan(props.nodes[0].position.x + 240);
+});
+it("retains node and edge selection changes while ignoring position and deletion changes", async () => {
+  const graph = projectWorkflow(buildInvocationTree(lines), "root");
+  render(<WorkflowCanvas graph={graph} />);
+  await waitFor(() => expect(flow).toHaveBeenCalled());
+  const initial = flow.mock.lastCall![0];
+  act(() => {
+    initial.onNodesChange(new NodeChangeset([
+      { type: "select", id: graph.nodes[0].id, selected: true },
+      { type: "position", id: graph.nodes[0].id, position: { x: 999, y: 999 } },
+    ]));
+    initial.onEdgesChange(new EdgeChangeset([
+      { type: "select", id: graph.edges[0].id, selected: true },
+      { type: "remove", id: graph.edges[0].id },
+    ]));
+  });
+  expect(flow.mock.lastCall![0].nodes[0].selected).toBe(true);
+  expect(flow.mock.lastCall![0].nodes[0].position).toEqual(initial.nodes[0].position);
+  expect(flow.mock.lastCall![0].edges[0].selected).toBe(true);
+  act(() => {
+    flow.mock.lastCall![0].onNodesChange(new NodeChangeset([{ type: "select", id: graph.nodes[0].id, selected: false }]));
+    flow.mock.lastCall![0].onEdgesChange(new EdgeChangeset([{ type: "select", id: graph.edges[0].id, selected: false }]));
+  });
+  expect(flow.mock.lastCall![0].nodes[0].selected).toBe(false);
+  expect(flow.mock.lastCall![0].edges[0].selected).toBe(false);
+});
+it("waits for ELK and places sibling branches on separate rows", async () => {
+  const graph = projectWorkflow(buildInvocationTree(traceFromCalls([
+    { id: "root", fn: "test" }, { id: "a", fn: "start", parent: "root" },
+    { id: "b", fn: "left", parent: "root" }, { id: "c", fn: "right", parent: "root" },
+  ])), "root");
+  graph.edges[1].source = graph.nodes[0].id;
+  render(<WorkflowCanvas graph={graph} />);
+  expect(screen.getByRole("status").textContent).toContain("Arranging workflow");
+  expect(flow).not.toHaveBeenCalled();
+  await waitFor(() => expect(flow).toHaveBeenCalled());
+  const nodes = flow.mock.lastCall![0].nodes;
+  expect(nodes[1].position.y).not.toEqual(nodes[2].position.y);
+  expect(nodes[1].position.x).toBeGreaterThan(nodes[0].position.x);
+  expect(flow.mock.lastCall![0].fitView).toBe(true);
 });
 it("imports a recording and retains it when a replacement is invalid", async () => {
   render(<RecordingCanvas />);

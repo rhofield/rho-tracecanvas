@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { parseRecording, type Recording } from "./recording";
 import { projectWorkflow } from "./graph/projection";
 import { WorkflowCanvas } from "./WorkflowCanvas";
@@ -10,7 +10,7 @@ export function RecordingCanvas() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const request = useRef(0);
-  const graph = recording && rootId ? projectWorkflow(recording.tree, rootId) : undefined;
+  const graph = useMemo(() => recording && rootId ? projectWorkflow(recording.tree, rootId) : undefined, [recording, rootId]);
   return <div className="flex h-full min-h-0 flex-col gap-3">
     <label className="text-xs text-zinc-300">Import recording (.jsonl)
       <input className="ml-3" type="file" accept=".jsonl,application/json" onChange={async event => {

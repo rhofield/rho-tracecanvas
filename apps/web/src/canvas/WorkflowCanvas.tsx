@@ -1,9 +1,10 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ReactFlow, Position, MarkerType } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ExecutionOrderEdge, type ExecutionFlowEdge } from "./edges/ExecutionOrderEdge";
 import { FunctionNode, type FunctionFlowNode } from "./nodes/FunctionNode";
 import type { WorkflowGraph, WorkflowNode } from "./graph/projection";
+import { layoutWorkflow, WORKFLOW_NODE_WIDTH, WORKFLOW_NODE_HEIGHT, type WorkflowPositions } from "./layout/elk";
 
 export interface WorkflowCanvasProps {
   graph: WorkflowGraph;
@@ -16,23 +17,60 @@ const nodeTypes = { function: FunctionNode };
 
 /** Read-only rendering boundary; domain graphs stay independent of React Flow. */
 export function WorkflowCanvas({ graph, onNodeClick, onNodeDoubleClick }: WorkflowCanvasProps) {
-  const nodes = useMemo<FunctionFlowNode[]>(() => graph.nodes.map((node, index) => ({
-    id: node.id, type: "function", width: 240, height: 96,
+  const [layout, setLayout] = useState<{ graph: WorkflowGraph; positions?: WorkflowPositions; error?: string }>();
+  const [selection, setSelection] = useState({ scope: graph.rootInvocationId, nodes: new Set<string>(), edges: new Set<string>() });
+  useEffect(() => {
+    let active = true;
+    void layoutWorkflow(graph).then(
+      positions => { if (active) setLayout({ graph, positions }); },
+      error => { if (active) setLayout({ graph, error: error instanceof Error ? error.message : "Layout failed" }); },
+    );
+    return () => { active = false; };
+  }, [graph]);
+  const positions = layout?.graph === graph ? layout.positions : undefined;
+  const nodes = useMemo<FunctionFlowNode[]>(() => graph.nodes.map(node => ({
+    id: node.id, type: "function", width: WORKFLOW_NODE_WIDTH, height: WORKFLOW_NODE_HEIGHT,
     data: { label: node.label, workflow: node },
-    position: { x: index * 320, y: 0 },
+    position: positions?.get(node.id) ?? { x: 0, y: 0 },
+    selected: selection.scope === graph.rootInvocationId && selection.nodes.has(node.id),
     sourcePosition: Position.Right,
     targetPosition: Position.Left,
-  })), [graph]);
+  })), [graph, positions, selection]);
   const edges = useMemo<ExecutionFlowEdge[]>(() => graph.edges.map(edge => ({
     id: edge.id, type: "execution-order", data: { workflow: edge }, sourceHandle: "execution-out", targetHandle: "execution-in", source: edge.source, target: edge.target,
     label: "next", markerEnd: { type: MarkerType.ArrowClosed },
     ariaLabel: `Execution order: ${edge.source} to ${edge.target}`,
-  })), [graph]);
+    selected: selection.scope === graph.rootInvocationId && selection.edges.has(edge.id),
+  })), [graph, selection]);
   if (!graph.nodes.length) return <p>No recorded child calls in this scope.</p>;
+  if (layout?.graph === graph && layout.error) return <p role="alert">Unable to arrange workflow: {layout.error}</p>;
+  if (!positions) return <p role="status">Arranging workflow…</p>;
   return <div className="h-full min-h-80 w-full" aria-label="Execution workflow">
     <ReactFlow key={graph.rootInvocationId} nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView
       nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
+      onNodesChange={changes => setSelection(previous => ({
+        scope: graph.rootInvocationId,
+        nodes: selectedIds(previous.scope === graph.rootInvocationId ? previous.nodes : new Set(), changes),
+        edges: previous.scope === graph.rootInvocationId ? previous.edges : new Set(),
+      }))}
+      onEdgesChange={changes => setSelection(previous => ({
+        scope: graph.rootInvocationId,
+        nodes: previous.scope === graph.rootInvocationId ? previous.nodes : new Set(),
+        edges: selectedIds(previous.scope === graph.rootInvocationId ? previous.edges : new Set(), changes),
+      }))}
       deleteKeyCode={null} onNodeClick={(_, node) => onNodeClick?.(node.data.workflow as WorkflowNode)}
       onNodeDoubleClick={(_, node) => onNodeDoubleClick?.(node.data.workflow as WorkflowNode)} />
   </div>;
+}
+
+/** Accept selection from pointer and keyboard navigation, never edits to recorded topology. */
+function selectedIds(previous: Set<string>, changes: Iterable<{ type: string; id: string; selected?: boolean }>) {
+  const selected = new Set(previous);
+  for (const change of changes) {
+    if (change.type === "select") {
+      if (change.selected) selected.add(change.id);
+      else selected.delete(change.id);
+    }
+  }
+  return selected;
 }
