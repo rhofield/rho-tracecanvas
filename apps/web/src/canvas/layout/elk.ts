@@ -16,7 +16,7 @@ const GAP_Y = 48;
 let elk: Promise<ElkInstance> | undefined;
 
 /** ELK in a Web Worker so arranging a large scope never freezes the page; in-thread where workers are missing (tests). */
-function getElk(): Promise<ElkInstance> {
+export function getElk(): Promise<ElkInstance> {
   elk ??= typeof Worker === "undefined"
     ? import("elkjs/lib/elk.bundled.js").then(({ default: ELK }) => new ELK())
     : Promise.all([import("elkjs/lib/elk-api.js"), import("elkjs/lib/elk-worker.min.js?url")])

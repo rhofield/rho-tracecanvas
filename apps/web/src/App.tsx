@@ -4,6 +4,40 @@ import { useLayoutStore } from "./stores/layout";
 import { NodeInspector } from "./inspector/NodeInspector";
 import { SymbolDocsProvider } from "./analysis/SymbolDocs";
 import { StaleSourceBanner } from "./analysis/StaleSourceBanner";
+import { useEffect } from "react";
+import { CodebaseCanvas } from "./canvas/codebase/CodebaseCanvas";
+import { SymbolBrowser } from "./inspector/SymbolBrowser";
+import { useActiveWorkspace } from "./api/workspaces";
+import { useRunView } from "./stores/runs";
+
+const VIEWS = [["replay", "Test replay"], ["codebase", "Codebase"]] as const;
+
+function CanvasArea() {
+  const view = useLayoutStore(s => s.canvasView);
+  const setView = useLayoutStore(s => s.setCanvasView);
+  const workspace = useActiveWorkspace();
+  const openRunId = useRunView(s => s.openRunId);
+  // Opening a recorded run always shows it.
+  useEffect(() => { if (openRunId) setView("replay"); }, [openRunId, setView]);
+  return <div className="flex h-full min-h-0 flex-col gap-3">
+    <div role="tablist" aria-label="Canvas view" className="flex gap-1 border-b border-zinc-800 text-xs">
+      {VIEWS.map(([name, label]) => <button key={name} type="button" role="tab" aria-selected={view === name} onClick={() => setView(name)}
+        className={`px-2 py-1 ${view === name ? "border-b-2 border-blue-400 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{label}</button>)}
+    </div>
+    {/* Both stay mounted so switching views keeps the loaded recording and replay position. */}
+    <div className={view === "replay" ? "flex min-h-0 flex-1 flex-col" : "hidden"}><StaleSourceBanner /><SymbolDocsProvider><RecordingCanvas /></SymbolDocsProvider></div>
+    {view === "codebase" && <div className="min-h-0 flex-1"><CodebaseCanvas workspaceId={workspace?.id} /></div>}
+  </div>;
+}
+
+function Inspector() {
+  const view = useLayoutStore(s => s.canvasView);
+  const workspace = useActiveWorkspace();
+  if (view === "codebase") return workspace
+    ? <SymbolBrowser workspaceId={workspace.id}><p className="text-xs text-zinc-500">Select a function or class on the canvas to see its source, callers and calls.</p></SymbolBrowser>
+    : null;
+  return <NodeInspector />;
+}
 
 function Panel({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
@@ -39,10 +73,10 @@ export function App() {
             <WorkspaceExplorer />
           </Panel>
         </div>
-        <Panel title="Canvas"><StaleSourceBanner /><SymbolDocsProvider><RecordingCanvas /></SymbolDocsProvider></Panel>
+        <Panel title="Canvas"><CanvasArea /></Panel>
         {inspectorOpen && (
           <div className="border-l border-zinc-800">
-            <Panel title="Inspector"><NodeInspector /></Panel>
+            <Panel title="Inspector"><Inspector /></Panel>
           </div>
         )}
       </main>
