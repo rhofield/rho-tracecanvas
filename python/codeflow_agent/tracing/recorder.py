@@ -218,7 +218,9 @@ class Recorder:
         if event == "return":
             active = self._pop(frame)
             if active is not None:
-                self._emit_event("return", active, line=frame.f_lineno)
+                output = self._snapshot(self.snapshotter.value, arg)
+                active.fields["output_snapshot_id"] = output
+                self._emit_event("return", active, line=frame.f_lineno, snapshot_id=output)
                 self._finish(active, "returned")
             return None
         return self._trace_local
