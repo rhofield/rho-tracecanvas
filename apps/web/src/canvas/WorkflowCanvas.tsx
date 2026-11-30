@@ -9,7 +9,9 @@ import { layoutWorkflow, WORKFLOW_NODE_WIDTH, WORKFLOW_NODE_HEIGHT, type Workflo
 
 export interface WorkflowCanvasProps {
   graph: WorkflowGraph;
+  recordingId: string;
   onNodeClick?: (node: WorkflowNode) => void;
+  onNodeSelect?: (node: WorkflowNode | undefined) => void;
   onNodeDoubleClick?: (node: WorkflowNode) => void;
 }
 
@@ -17,7 +19,7 @@ const edgeTypes = { "execution-order": ExecutionOrderEdge };
 const nodeTypes = { function: FunctionNode };
 
 /** Read-only rendering boundary; domain graphs stay independent of React Flow. */
-export function WorkflowCanvas({ graph, onNodeClick, onNodeDoubleClick }: WorkflowCanvasProps) {
+export function WorkflowCanvas({ graph, recordingId, onNodeClick, onNodeSelect, onNodeDoubleClick }: WorkflowCanvasProps) {
   const [layout, setLayout] = useState<{ graph: WorkflowGraph; positions?: WorkflowPositions; error?: string }>();
   const [selection, setSelection] = useState({ scope: graph.rootInvocationId, nodes: new Set<string>(), edges: new Set<string>() });
   useEffect(() => {
@@ -47,9 +49,10 @@ export function WorkflowCanvas({ graph, onNodeClick, onNodeDoubleClick }: Workfl
   if (layout?.graph === graph && layout.error) return <p role="alert">Unable to arrange workflow: {layout.error}</p>;
   if (!positions) return <p role="status">Arranging workflow…</p>;
   return <div className="h-full min-h-80 w-full" aria-label="Execution workflow">
-    <ReactFlow key={graph.rootInvocationId} nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView
+    <ReactFlow key={`${recordingId}:${graph.rootInvocationId}`} nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView
       nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
       panOnDrag panOnScroll={false} zoomOnScroll zoomOnPinch zoomOnDoubleClick={false}
+      onSelectionChange={({ nodes: selected }) => onNodeSelect?.(selected[0]?.data.workflow as WorkflowNode | undefined)}
       onNodesChange={changes => setSelection(previous => ({
         scope: graph.rootInvocationId,
         nodes: selectedIds(previous.scope === graph.rootInvocationId ? previous.nodes : new Set(), changes),

@@ -21,7 +21,8 @@ const lines = traceFromCalls([{ id: "root", fn: "test" }, { id: "a", fn: "valida
 it("adapts projected nodes and next edges and prevents graph editing", async () => {
   const graph = projectWorkflow(buildInvocationTree(lines), "root");
   const click = vi.fn();
-  render(<WorkflowCanvas graph={graph} onNodeClick={click} />);
+  const select = vi.fn();
+  render(<WorkflowCanvas graph={graph} recordingId="recording" onNodeClick={click} onNodeSelect={select} />);
   await waitFor(() => expect(flow).toHaveBeenCalled());
   const props = flow.mock.lastCall![0];
   expect(props.nodes.map((node: { id: string }) => node.id)).toEqual(graph.nodes.map(node => node.id));
@@ -31,11 +32,15 @@ it("adapts projected nodes and next edges and prevents graph editing", async () 
   expect(props.children).toBeTruthy();
   props.onNodeClick({}, props.nodes[0]);
   expect(click).toHaveBeenCalledWith(graph.nodes[0]);
+  props.onSelectionChange({ nodes: [props.nodes[0]], edges: [] });
+  expect(select).toHaveBeenLastCalledWith(graph.nodes[0]);
+  props.onSelectionChange({ nodes: [], edges: [] });
+  expect(select).toHaveBeenLastCalledWith(undefined);
   expect(props.nodes[1].position.x).toBeGreaterThan(props.nodes[0].position.x + 240);
 });
 it("retains node and edge selection changes while ignoring position and deletion changes", async () => {
   const graph = projectWorkflow(buildInvocationTree(lines), "root");
-  render(<WorkflowCanvas graph={graph} />);
+  render(<WorkflowCanvas graph={graph} recordingId="recording" />);
   await waitFor(() => expect(flow).toHaveBeenCalled());
   const initial = flow.mock.lastCall![0];
   act(() => {
@@ -64,7 +69,7 @@ it("waits for ELK and places sibling branches on separate rows", async () => {
     { id: "b", fn: "left", parent: "root" }, { id: "c", fn: "right", parent: "root" },
   ])), "root");
   graph.edges[1].source = graph.nodes[0].id;
-  render(<WorkflowCanvas graph={graph} />);
+  render(<WorkflowCanvas graph={graph} recordingId="recording" />);
   expect(screen.getByRole("status").textContent).toContain("Arranging workflow");
   expect(flow).not.toHaveBeenCalled();
   await waitFor(() => expect(flow).toHaveBeenCalled());
