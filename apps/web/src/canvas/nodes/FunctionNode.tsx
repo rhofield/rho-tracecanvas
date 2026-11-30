@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Handle, Position, type Node } from "@xyflow/react";
 import type { WorkflowNode } from "../graph/projection";
@@ -31,6 +31,17 @@ export function FunctionNode({ data, selected }: { data: FunctionFlowNode["data"
   const docsId = `docs-${node.id}`;
   // The visible card is portalled to the page so canvas zoom, clipping and the minimap never hide it.
   const [anchor, setAnchor] = useState<DOMRect>();
+  const ref = useRef<HTMLDivElement>(null);
+  // React Flow focuses its node wrapper, not this element: follow keyboard focus there too.
+  useEffect(() => {
+    const wrapper = ref.current?.closest<HTMLElement>(".react-flow__node");
+    if (!docs || !wrapper) return;
+    const show = () => { if (wrapper.matches(":focus-visible")) setAnchor(ref.current!.getBoundingClientRect()); };
+    const hide = () => setAnchor(undefined);
+    wrapper.addEventListener("focus", show);
+    wrapper.addEventListener("blur", hide);
+    return () => { wrapper.removeEventListener("focus", show); wrapper.removeEventListener("blur", hide); };
+  }, [docs]);
   const card = docs && <>
     {docs.signature && <code className="function-node__signature">{docs.signature}</code>}
     {docs.status === "missing"
@@ -38,7 +49,7 @@ export function FunctionNode({ data, selected }: { data: FunctionFlowNode["data"
       : <p className={summary ? undefined : "function-node__muted"}>{summary ?? "No docstring."}</p>}
     <p className="function-node__muted">{docs.location}{docs.status === "moved" ? " · moved since recording" : ""}</p>
   </>;
-  return <div className={classes.join(" ")} aria-current={data.current ? "step" : undefined} aria-describedby={docs ? docsId : undefined}
+  return <div ref={ref} className={classes.join(" ")} aria-current={data.current ? "step" : undefined} aria-describedby={docs ? docsId : undefined}
     onMouseEnter={docs ? event => setAnchor(event.currentTarget.getBoundingClientRect()) : undefined}
     onMouseLeave={() => setAnchor(undefined)}>
     <Handle id="execution-in" type="target" position={Position.Left} isConnectable={false} />

@@ -68,3 +68,16 @@ it("places the card inside the window", () => {
   expect(cardPosition(rect(900, 100), { width: 1000, height: 800 })).toEqual({ left: 672, top: 204 });
   expect(cardPosition(rect(100, 700), { width: 1000, height: 800 })).toEqual({ left: 100, bottom: 108 });
 });
+it("shows the card when keyboard focus reaches the node wrapper", () => {
+  const wrapper = document.createElement("div");
+  wrapper.className = "react-flow__node";
+  wrapper.tabIndex = 0;
+  document.body.appendChild(wrapper);
+  render(<SymbolDocsContext.Provider value={() => ({ status: "exact", location: "m.py:1" })}><FunctionNode data={{ workflow, label: workflow.label }} /></SymbolDocsContext.Provider>, { container: wrapper });
+  wrapper.matches = (selector: string) => selector === ":focus-visible";
+  fireEvent.focus(wrapper);
+  expect(document.body.querySelector(".function-node__docs")).not.toBeNull();
+  fireEvent.blur(wrapper);
+  expect(document.body.querySelector(".function-node__docs")).toBeNull();
+  wrapper.remove();
+});
