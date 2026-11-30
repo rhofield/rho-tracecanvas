@@ -13,6 +13,12 @@ export interface ReplayState {
 export type ReplayAction =
   | { type: "seek"; cursor: number }
   | { type: "stepForward" }
+  | { type: "stepOver" }
+  | { type: "stepOut" }
+  | { type: "play" }
+  | { type: "pause" }
+  /** Advance one event during playback; stops at the end. */
+  | { type: "tick" }
   | { type: "restart" };
 
 export function createReplayState(runId: string, timeline: ReplayTimeline, cursor = 0): ReplayState {
@@ -30,10 +36,56 @@ export function replayReducer(state: ReplayState, action: ReplayAction): ReplayS
     case "seek":
       return moveTo(state, action.cursor);
     case "stepForward":
-      return moveTo(state, state.cursor + 1);
+      return pause(moveTo(state, state.cursor + 1));
+    case "stepOver":
+      return pause(moveTo(state, stepOverTarget(state)));
+    case "stepOut":
+      return pause(moveTo(state, stepOutTarget(state)));
+    case "play":
+      // Playing from the end starts over, like a media player.
+      return { ...(atEnd(state) ? moveTo(state, 0) : state), playing: true };
+    case "pause":
+      return pause(state);
+    case "tick": {
+      if (!state.playing) return state;
+      const next = moveTo(state, state.cursor + 1);
+      return atEnd(next) ? pause(next) : next;
+    }
     case "restart":
-      return { ...moveTo(state, 0), playing: false };
+      return pause(moveTo(state, 0));
   }
+}
+
+export const atEnd = (state: ReplayState) => state.cursor >= state.timeline.events.length;
+
+function pause(state: ReplayState): ReplayState {
+  return state.playing ? { ...state, playing: false } : state;
+}
+
+/** If the next event calls a function, skip past that whole call; otherwise step once. */
+function stepOverTarget(state: ReplayState): number {
+  const next = state.timeline.events[state.cursor];
+  if (next?.type !== "call") return state.cursor + 1;
+  return afterEnd(state, next.invocationId, state.cursor + 1);
+}
+
+/** Run until the invocation the cursor is currently inside finishes. */
+function stepOutTarget(state: ReplayState): number {
+  const last = state.execution.lastEvent;
+  if (!last) return state.cursor + 1;
+  const finished = last.type === "return" || last.type === "unwind";
+  const current = finished ? last.parentInvocationId : last.invocationId;
+  return current ? afterEnd(state, current, state.cursor) : state.timeline.events.length;
+}
+
+/** Cursor just after `invocationId`'s return or unwind, searching from `from`. */
+function afterEnd(state: ReplayState, invocationId: string, from: number): number {
+  const { events } = state.timeline;
+  for (let i = from; i < events.length; i++) {
+    const event = events[i];
+    if (event.invocationId === invocationId && (event.type === "return" || event.type === "unwind")) return i + 1;
+  }
+  return events.length;
 }
 
 function moveTo(state: ReplayState, cursor: number): ReplayState {
