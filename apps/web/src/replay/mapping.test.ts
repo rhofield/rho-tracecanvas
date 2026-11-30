@@ -61,3 +61,23 @@ it("maps the same snapshot onto a nested scope", () => {
 it("has no current node for events of the scope root itself", () => {
   expect(at(specs.length).currentNodeId).toBeUndefined();
 });
+
+it("lights up nested calls on a whole call tree and tracks the deepest drawn call", async () => {
+  const { projectCallTree } = await import("../canvas/graph/projection");
+  const full = projectCallTree(tree, "test");
+  const replayAt = (cursor: number) => mapReplayToGraph(full, tree, snapshotAt(timeline, cursor));
+  const token = full.nodes.find(n => n.symbolId === "sym:token")!;
+  const parse = full.nodes.find(n => n.symbolId === "sym:parse")!;
+  const nested = replayAt(5);
+  expect(nested.currentNodeId).toBe(token.id);
+  expect(nested.currentInvocationDrawn).toBe(true);
+  expect(nested.nodes.get(token.id)?.state).toBe("active");
+  expect(nested.nodes.get(parse.id)?.state).toBe("active");
+  expect(nested.latestEdgeId).toBe(`${parse.id}->${token.id}`);
+  expect(replayAt(10).latestEdgeId).toBe(full.edges.find(e => e.target.endsWith("site:L"))!.id);
+});
+
+it("reports when the latest call is only represented by an ancestor", () => {
+  expect(at(5).currentInvocationDrawn).toBe(false);
+  expect(at(3).currentInvocationDrawn).toBe(true);
+});

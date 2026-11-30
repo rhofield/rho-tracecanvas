@@ -62,7 +62,7 @@ export function FunctionNode({ data, selected }: { data: FunctionFlowNode["data"
       {replay?.exception && replay.state !== "failed" && <span className="function-node__exception">Exception</span>}
       <span>{replay && node.count > 1 ? `${replay.reached}/` : ""}{node.count} {node.count === 1 ? "call" : "calls"}</span>
     </div>
-    {node.hasChildren && <span className="function-node__nested" title="Double-click to explore nested calls">Nested calls <span aria-hidden="true">↳</span></span>}
+    {node.hasChildren && !node.expanded && <span className="function-node__nested" title="Double-click to explore nested calls">Nested calls <span aria-hidden="true">↳</span></span>}
     {docs && <div id={docsId} role="tooltip" className="function-node__description">{card}</div>}
     {anchor && card && createPortal(<div aria-hidden="true" className="function-node__docs" style={cardPosition(anchor)}>{card}</div>, document.body)}
     <Handle id="execution-out" type="source" position={Position.Right} isConnectable={false} />

@@ -15,6 +15,10 @@ it("shows function, grouped calls, accessible status, nested affordance and port
   expect(screen.getByTestId("execution-in")).toBeTruthy();
   expect(screen.getByTestId("execution-out")).toBeTruthy();
 });
+it("drops the nested affordance when the nested calls are already drawn", () => {
+  render(<FunctionNode data={{ workflow: { ...workflow, expanded: true }, label: workflow.label }} />);
+  expect(screen.queryByText("Nested calls")).toBeNull();
+});
 it.each(["running", "raised", "incomplete"] as const)("communicates %s without relying on colour", status => {
   render(<FunctionNode data={{ workflow: { ...workflow, count: 1, status, hasChildren: false }, label: workflow.label }} />);
   expect(screen.getByText(status[0].toUpperCase() + status.slice(1))).toBeTruthy();

@@ -65,8 +65,8 @@ export function WorkflowCanvas({ graph, recordingId, replay, onNodeClick, onNode
     id: edge.id, type: "execution-order",
     data: { workflow: edge, traversed: replay?.traversedEdgeIds.has(edge.id), latest: replay?.latestEdgeId === edge.id },
     animated: replay?.latestEdgeId === edge.id, sourceHandle: "execution-out", targetHandle: "execution-in", source: edge.source, target: edge.target,
-    label: large ? undefined : "next", markerEnd: { type: MarkerType.ArrowClosed },
-    ariaLabel: `Execution order: ${edge.source} to ${edge.target}`,
+    label: large || edge.type === "call" ? undefined : "next", markerEnd: { type: MarkerType.ArrowClosed },
+    ariaLabel: edge.type === "call" ? `Call: ${edge.source} to ${edge.target}` : `Execution order: ${edge.source} to ${edge.target}`,
     selected: selection.scope === graph.rootInvocationId && selection.edges.has(edge.id),
   })), [graph, selection, replay, large]);
   if (!graph.nodes.length) return <p>No recorded child calls in this scope.</p>;
