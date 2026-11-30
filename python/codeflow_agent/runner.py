@@ -6,6 +6,7 @@ not a sandbox: the target's tests run with the user's permissions.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -15,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from codeflow_agent.discovery import agent_pythonpath, plugin_args
+from codeflow_agent.pytest_plugin import RESULT_FILE
 
 
 @dataclass(frozen=True)
@@ -79,3 +81,65 @@ def _text(value: str | bytes | None) -> str:
     if value is None:
         return ""
     return value.decode(errors="replace") if isinstance(value, bytes) else value
+
+
+TestOutcome = str  # "passed" | "failed" | "skipped" | "error" | "timeout" | "not_run"
+
+
+@dataclass(frozen=True)
+class TestRunResult:
+    """Outcome of running one test in a subprocess."""
+
+    node_id: str
+    outcome: TestOutcome
+    output_dir: Path
+    process: PytestResult
+    phases: dict[str, dict[str, object]]
+
+
+def _outcome(phases: dict[str, dict[str, object]]) -> TestOutcome:
+    if not phases:
+        return "not_run"
+    for when in ("setup", "teardown"):
+        if phases.get(when, {}).get("outcome") == "failed":
+            return "error"
+    call = phases.get("call")
+    if call is None:
+        return "skipped" if phases.get("setup", {}).get("outcome") == "skipped" else "error"
+    return str(call["outcome"])
+
+
+def run_test(
+    project_root: Path,
+    node_id: str,
+    output_dir: Path,
+    python: str = sys.executable,
+    timeout: float | None = 300.0,
+    env: Mapping[str, str] | None = None,
+) -> TestRunResult:
+    """Run exactly one pytest node id with recording enabled (TRACE-02)."""
+    if not node_id or node_id.startswith("-") or "\n" in node_id:
+        raise ValueError(f"Invalid test node id: {node_id!r}")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    process = run_pytest(
+        project_root,
+        [
+            "--codeflow-record",
+            f"--codeflow-output={output_dir}",
+            "-q",
+            "--",
+            node_id,
+        ],
+        python=python,
+        timeout=timeout,
+        env=env,
+    )
+    phases: dict[str, dict[str, object]] = {}
+    result_file = output_dir / RESULT_FILE
+    if result_file.exists():
+        payload = json.loads(result_file.read_text(encoding="utf-8"))
+        for test in payload["tests"]:
+            if test["nodeId"] == node_id:
+                phases = test["phases"]
+    outcome = "timeout" if process.timed_out else _outcome(phases)
+    return TestRunResult(node_id, outcome, output_dir, process, phases)
