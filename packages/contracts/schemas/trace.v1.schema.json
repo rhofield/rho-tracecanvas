@@ -1,0 +1,404 @@
+{
+  "$defs": {
+    "EventRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "$ref": "#/$defs/TraceEvent"
+        },
+        "kind": {
+          "const": "event",
+          "default": "event",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "kind"
+      ],
+      "title": "EventRecord",
+      "type": "object"
+    },
+    "ExecutionRun": {
+      "additionalProperties": false,
+      "description": "One recorded test execution.",
+      "properties": {
+        "endTimeNs": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "pythonVersion": {
+          "type": "string"
+        },
+        "startTimeNs": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "recording",
+            "passed",
+            "failed",
+            "error",
+            "incomplete"
+          ],
+          "type": "string"
+        },
+        "testId": {
+          "type": "string"
+        },
+        "workspaceId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "testId",
+        "status",
+        "startTimeNs"
+      ],
+      "title": "ExecutionRun",
+      "type": "object"
+    },
+    "Invocation": {
+      "additionalProperties": false,
+      "description": "One execution of a function.",
+      "properties": {
+        "callSiteId": {
+          "type": "string"
+        },
+        "endTimeNs": {
+          "type": "string"
+        },
+        "exceptionSnapshotId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "inputSnapshotId": {
+          "type": "string"
+        },
+        "outputSnapshotId": {
+          "type": "string"
+        },
+        "parentInvocationId": {
+          "type": "string"
+        },
+        "runId": {
+          "type": "string"
+        },
+        "startTimeNs": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "running",
+            "returned",
+            "raised",
+            "incomplete"
+          ],
+          "type": "string"
+        },
+        "symbolId": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "runId",
+        "symbolId",
+        "startTimeNs",
+        "status",
+        "threadId"
+      ],
+      "title": "Invocation",
+      "type": "object"
+    },
+    "InvocationRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "invocation": {
+          "$ref": "#/$defs/Invocation"
+        },
+        "kind": {
+          "const": "invocation",
+          "default": "invocation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "invocation",
+        "kind"
+      ],
+      "title": "InvocationRecord",
+      "type": "object"
+    },
+    "SnapshotRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "snapshot",
+          "default": "snapshot",
+          "type": "string"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/ValueSnapshot"
+        }
+      },
+      "required": [
+        "kind",
+        "snapshot"
+      ],
+      "title": "SnapshotRecord",
+      "type": "object"
+    },
+    "Symbol": {
+      "additionalProperties": false,
+      "description": "A function, method, class or module definition.",
+      "properties": {
+        "docstring": {
+          "type": "string"
+        },
+        "endLine": {
+          "type": "integer"
+        },
+        "filePath": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "function",
+            "method",
+            "class",
+            "module"
+          ],
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "parentSymbolId": {
+          "type": "string"
+        },
+        "qualifiedName": {
+          "type": "string"
+        },
+        "revisionId": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        },
+        "startLine": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "revisionId",
+        "language",
+        "name",
+        "qualifiedName",
+        "kind",
+        "filePath",
+        "startLine",
+        "endLine"
+      ],
+      "title": "Symbol",
+      "type": "object"
+    },
+    "SymbolRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "symbol",
+          "default": "symbol",
+          "type": "string"
+        },
+        "symbol": {
+          "$ref": "#/$defs/Symbol"
+        }
+      },
+      "required": [
+        "kind",
+        "symbol"
+      ],
+      "title": "SymbolRecord",
+      "type": "object"
+    },
+    "TraceEvent": {
+      "additionalProperties": false,
+      "description": "An individual event in an execution, ordered by ``sequence``.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "invocationId": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "parentInvocationId": {
+          "type": "string"
+        },
+        "runId": {
+          "type": "string"
+        },
+        "sequence": {
+          "type": "integer"
+        },
+        "snapshotId": {
+          "type": "string"
+        },
+        "symbolId": {
+          "type": "string"
+        },
+        "timestampNs": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "call",
+            "return",
+            "exception",
+            "unwind",
+            "branch",
+            "line",
+            "mutation",
+            "suspend",
+            "resume"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "runId",
+        "sequence",
+        "timestampNs",
+        "type",
+        "invocationId",
+        "symbolId"
+      ],
+      "title": "TraceEvent",
+      "type": "object"
+    },
+    "TraceHeader": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "header",
+          "default": "header",
+          "type": "string"
+        },
+        "run": {
+          "$ref": "#/$defs/ExecutionRun"
+        },
+        "schemaVersion": {
+          "default": "1.0.0",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "run",
+        "schemaVersion"
+      ],
+      "title": "TraceHeader",
+      "type": "object"
+    },
+    "ValueSnapshot": {
+      "additionalProperties": false,
+      "description": "An immutable capture of an argument, return value or exception.",
+      "properties": {
+        "encoding": {
+          "enum": [
+            "json",
+            "summary",
+            "artifact"
+          ],
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "redacted": {
+          "type": "boolean"
+        },
+        "representation": {
+          "type": "string"
+        },
+        "sizeBytes": {
+          "type": "integer"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "type": {
+          "type": "string"
+        },
+        "value": {}
+      },
+      "required": [
+        "id",
+        "type",
+        "representation",
+        "encoding",
+        "truncated",
+        "redacted"
+      ],
+      "title": "ValueSnapshot",
+      "type": "object"
+    }
+  },
+  "$id": "https://codeflow.local/schemas/trace/v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One line of a Codeflow JSONL trace file, schema version 1.0.0. The first line is a TraceHeader; the rest are records tagged by kind.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/TraceHeader"
+    },
+    {
+      "$ref": "#/$defs/SymbolRecord"
+    },
+    {
+      "$ref": "#/$defs/InvocationRecord"
+    },
+    {
+      "$ref": "#/$defs/EventRecord"
+    },
+    {
+      "$ref": "#/$defs/SnapshotRecord"
+    }
+  ],
+  "title": "TraceLine",
+  "x-schema-version": "1.0.0"
+}
