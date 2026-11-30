@@ -1,6 +1,6 @@
 """Codeflow command-line interface.
 
-    codeflow open [PATH] [--host HOST] [--port PORT] [--no-browser]
+codeflow open [PATH] [--host HOST] [--port PORT] [--no-browser]
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ def run_open(path: str, host: str, port: int, open_browser: bool) -> int:
     url = f"http://{host}:{port}/"
     print(f"Opened workspace '{workspace.name}' ({workspace.root})")
     if not (web_dist_dir() / "index.html").is_file():
-        print("Frontend not built; run `npm run build` (or use `npm run dev`). Serving the API only.")
+        print("Frontend not built; run `npm run build` or use `npm run dev`. Serving the API only.")
     print(f"Codeflow running at {url}")
 
     if open_browser:
