@@ -51,7 +51,7 @@ describe("projectCodebase", () => {
 describe("layoutCodebase", () => {
   it("places modules along imports and definitions inside their open module", async () => {
     const graph = projectCodebase(imports, calls, symbols, new Set(["orders/pricing.py"]));
-    const layout = await layoutCodebase(graph);
+    const { boxes: layout } = await layoutCodebase(graph);
     const checkout = layout.get(moduleNodeId("orders/checkout.py"))!, pricing = layout.get(moduleNodeId("orders/pricing.py"))!;
     expect(checkout.x).toBeLessThan(pricing.x);
     const sub = layout.get("py:orders/pricing.py::subtotal")!;
@@ -59,5 +59,32 @@ describe("layoutCodebase", () => {
     expect(sub.x + sub.width).toBeLessThanOrEqual(pricing.width);
     expect(sub.y + sub.height).toBeLessThanOrEqual(pricing.height);
     expect(pricing.height).toBeGreaterThan(checkout.height);
+  });
+
+  it("routes every edge orthogonally around the nodes it does not connect", async () => {
+    const graph = projectCodebase(imports, calls, symbols, new Set(["orders/pricing.py", "orders/checkout.py"]));
+    const { boxes, routes } = await layoutCodebase(graph);
+    const parents = new Map(graph.nodes.flatMap(n => n.kind === "symbol" ? [[n.id, n.parentId] as const] : []));
+    const absolute = (id: string) => {
+      const box = boxes.get(id)!, parent = parents.get(id);
+      return parent ? { ...box, x: box.x + boxes.get(parent)!.x, y: box.y + boxes.get(parent)!.y } : box;
+    };
+    for (const edge of graph.edges) {
+      const route = routes.get(edge.id)!;
+      expect(route.length).toBeGreaterThanOrEqual(2);
+      for (let i = 1; i < route.length; i++) {
+        const [a, b] = [route[i - 1], route[i]];
+        expect(a.x === b.x || a.y === b.y).toBe(true);
+        for (const node of graph.nodes) {
+          // Modules are containers: edges enter them to reach their functions.
+          if (node.kind === "module" && node.expanded) continue;
+          if (node.id === edge.source || node.id === edge.target) continue;
+          const r = absolute(node.id);
+          const crosses = Math.max(a.x, b.x) > r.x + 1 && Math.min(a.x, b.x) < r.x + r.width - 1
+            && Math.max(a.y, b.y) > r.y + 1 && Math.min(a.y, b.y) < r.y + r.height - 1;
+          expect(crosses, `${edge.id} crosses ${node.id}`).toBe(false);
+        }
+      }
+    }
   });
 });
