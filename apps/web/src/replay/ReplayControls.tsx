@@ -1,5 +1,5 @@
 import type { ExecutionRun } from "@codeflow/contracts";
-import { atEnd } from "./reducer";
+import { atEnd, REPLAY_SPEEDS } from "./reducer";
 import type { ReplayDispatch, ReplayState } from "./useReplay";
 
 const button = "rounded px-2 py-1 text-sm hover:bg-zinc-800 disabled:opacity-40 disabled:hover:bg-transparent";
@@ -26,6 +26,12 @@ export function ReplayControls({ state, dispatch, run }: { state: ReplayState; d
     <datalist id={`${state.runId}-exceptions`}>
       {state.timeline.events.flatMap((event, index) => event.type === "exception" ? [<option key={index} value={index + 1} />] : [])}
     </datalist>
+    <label className="text-xs text-zinc-400">Speed
+      <select className="ml-1 rounded bg-zinc-900 px-1 text-zinc-200" value={state.speed}
+        onChange={event => dispatch({ type: "setSpeed", speed: Number(event.target.value) })}>
+        {REPLAY_SPEEDS.map(speed => <option key={speed} value={speed}>{speed}×</option>)}
+      </select>
+    </label>
     <output aria-label="Replay position" className="ml-2 text-xs text-zinc-400">
       Event {state.cursor} / {total}{last ? ` · ${last.type}` : ""}
     </output>
