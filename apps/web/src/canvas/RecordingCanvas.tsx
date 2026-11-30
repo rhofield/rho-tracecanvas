@@ -14,7 +14,9 @@ export function RecordingCanvas() {
   const [rootId, setRootId] = useState("");
   const [recordingId, setRecordingId] = useState("");
   const [selectedNode, setSelected] = useState<WorkflowNode>();
-  const { select, setRecording: inspectRecording } = useInspectionStore();
+  // Select actions only: subscribing to inspection state would re-render the canvas on every selection.
+  const select = useInspectionStore(s => s.select);
+  const inspectRecording = useInspectionStore(s => s.setRecording);
   function setSelectedNode(node: WorkflowNode | undefined) { setSelected(node); select(node); }
   const [pendingNode, setPendingNode] = useState<WorkflowNode>();
   const [error, setError] = useState("");
