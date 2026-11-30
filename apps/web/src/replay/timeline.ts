@@ -82,9 +82,16 @@ function applyEvent(state: MutableSnapshot, event: TraceEvent) {
   state.lastEvent = event;
   switch (event.type) {
     case "call":
+      state.calledEventIds.add(event.id);
+      // Generators and coroutines are recorded but not traced inside, so no return
+      // ever follows their call: they finish where they are reached.
+      if (event.metadata?.unsupported) {
+        state.activeInvocationIds.delete(id);
+        state.completedInvocationIds.add(id);
+        break;
+      }
       // Generator resumptions may repeat a call; only the first activates the invocation.
       if (!state.completedInvocationIds.has(id) && !state.failedInvocationIds.has(id)) state.activeInvocationIds.add(id);
-      state.calledEventIds.add(event.id);
       break;
     case "return":
       state.activeInvocationIds.delete(id);

@@ -34,6 +34,10 @@ it.each([
   expect(screen.getByText("1/2 calls")).toBeTruthy();
   expect(container.firstElementChild!.className).toContain(`function-node--replay-${state}`);
 });
+it("says a generator was not traced instead of leaving it running", () => {
+  render(<FunctionNode data={{ workflow: { ...workflow, status: "incomplete" }, label: workflow.label, replay: { state: "completed", exception: false, reached: 1 } }} />);
+  expect(screen.getByText("Not traced").getAttribute("title")).toMatch(/not traced/);
+});
 it("flags an exception and the current replay step", () => {
   const { container } = render(<FunctionNode data={{ workflow, label: workflow.label, current: true, replay: { state: "active", exception: true, reached: 1 } }} />);
   expect(screen.getByText("Exception")).toBeTruthy();
