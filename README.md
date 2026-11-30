@@ -1,6 +1,8 @@
 # TraceCanvas
 
 [![CI](https://github.com/rhofield/tracecanvas/actions/workflows/ci.yml/badge.svg)](https://github.com/rhofield/tracecanvas/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/tracecanvas)](https://pypi.org/project/tracecanvas/)
+[![Python versions](https://img.shields.io/pypi/pyversions/tracecanvas)](https://pypi.org/project/tracecanvas/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Local-first visual code comprehension: record a pytest execution of a Python project and explore it as an interactive workflow.
