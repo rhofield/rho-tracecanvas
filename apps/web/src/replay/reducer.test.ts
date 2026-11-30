@@ -142,3 +142,10 @@ describe("timeline jumps", () => {
     expect(replayReducer(clean, { type: "jumpToException" })).toBe(clean);
   });
 });
+
+it("accepts only supported speeds and keeps the cursor", () => {
+  const state = createReplayState("run", timeline(), 3);
+  expect(replayReducer(state, { type: "setSpeed", speed: 2 })).toMatchObject({ speed: 2, cursor: 3 });
+  expect(replayReducer(state, { type: "setSpeed", speed: 3 })).toBe(state);
+  expect(replayReducer(state, { type: "setSpeed", speed: 1 })).toBe(state);
+});
