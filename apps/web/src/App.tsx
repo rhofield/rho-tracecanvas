@@ -1,3 +1,4 @@
+import { useWorkspaces } from "./api/workspaces";
 import { useLayoutStore } from "./stores/layout";
 
 function Panel({ title, children }: { title: string; children?: React.ReactNode }) {
@@ -8,6 +9,22 @@ function Panel({ title, children }: { title: string; children?: React.ReactNode 
       </h2>
       <div className="flex-1 overflow-auto p-3 text-sm text-zinc-300">{children}</div>
     </section>
+  );
+}
+
+function WorkspaceSummary() {
+  const { data, isPending, isError } = useWorkspaces();
+  if (isPending) return <p>Loading workspace…</p>;
+  if (isError) return <p className="text-red-400">Cannot reach the Codeflow server.</p>;
+  const workspace = data[0];
+  if (!workspace) return <p>No workspace open.</p>;
+  return (
+    <div>
+      <p className="font-medium text-zinc-100">{workspace.name}</p>
+      <p className="truncate text-xs text-zinc-500" title={workspace.root}>
+        {workspace.root}
+      </p>
+    </div>
   );
 }
 
@@ -30,7 +47,9 @@ export function App() {
         className={`grid min-h-0 flex-1 ${inspectorOpen ? "grid-cols-[16rem_1fr_20rem]" : "grid-cols-[16rem_1fr]"}`}
       >
         <div className="border-r border-zinc-800">
-          <Panel title="Explorer">No workspace open.</Panel>
+          <Panel title="Explorer">
+            <WorkspaceSummary />
+          </Panel>
         </div>
         <Panel title="Canvas">Record a test to see its workflow.</Panel>
         {inspectorOpen && (
