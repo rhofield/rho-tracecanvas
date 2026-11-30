@@ -97,6 +97,8 @@ class _Active:
     # The argument objects and their snapshot at entry, to detect in-place mutation.
     arguments: dict[str, object] = field(default_factory=dict)
     arguments_value: Any = None
+    # Line numbers this frame executed, from ``line`` trace events (branch coverage).
+    lines: set[int] = field(default_factory=set)
 
 
 class Recorder:
@@ -323,7 +325,9 @@ class Recorder:
         active = self._stack[-1] if self._stack and self._stack[-1].frame is frame else None
         if active is None:
             return None
-        if event == "exception":
+        if event == "line":
+            active.lines.add(frame.f_lineno)
+        elif event == "exception":
             exc, tb = arg[1], arg[2]
             snapshot_id = self._exception_snapshot(exc, tb)
             active.exception_snapshot_id = snapshot_id
@@ -338,7 +342,7 @@ class Recorder:
             # Popped only after the closing records are written: if a limit is hit
             # first, stop() still closes this invocation as incomplete.
             unwinding = arg is None and active.exception_snapshot_id and _is_unwinding(frame)
-            metadata = self._mutations(active)
+            metadata = self._exit_metadata(active)
             if unwinding:
                 self._emit_event(
                     "unwind",
@@ -383,6 +387,14 @@ class Recorder:
         snapshot_id = self._snapshot(lambda e: self.snapshotter.exception(e, frames), exc)
         self._exceptions[id(exc)] = (exc, snapshot_id)
         return snapshot_id
+
+    def _exit_metadata(self, active: _Active) -> dict[str, Any]:
+        metadata = self._mutations(active) or {}
+        # Sorted, de-duplicated lines rather than one event per line: enough to
+        # tell which branch arms ran without multiplying the event count.
+        self._charge(8 * len(active.lines))
+        metadata["linesExecuted"] = sorted(active.lines)
+        return metadata
 
     def _mutations(self, active: _Active) -> dict[str, Any] | None:
         """Snapshot the arguments again at exit; recorded only if they changed in place.
