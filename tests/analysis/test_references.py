@@ -52,7 +52,7 @@ def test_resolves_local_method_import_and_module_calls(tmp_path: Path) -> None:
             levy(1)
             pricing.tax(2)
             rel.tax(3)
-            cart.total()  # attribute of a value: not resolved
+            cart.total()  # `cart = Cart()` gives the receiver a known class
             print("done")  # builtin: not in the workspace
             return fmt(cart.describe())
         """,
@@ -62,6 +62,8 @@ def test_resolves_local_method_import_and_module_calls(tmp_path: Path) -> None:
 
     assert _pairs(index, "py:shop/checkout.py::checkout") == [
         ("Cart", 10),
+        ("Cart.describe", 16),
+        ("Cart.total", 14),
         ("checkout.<locals>.fmt@7", 16),
         ("tax", 11),
         ("tax", 12),
@@ -88,4 +90,65 @@ def test_src_layout_imports_resolve(tmp_path: Path) -> None:
     index = build_index(tmp_path)
     assert [r.caller_id for r in index.callers_of("py:src/lib/util.py::helper")] == [
         "py:tests/test_util.py::test_it"
+    ]
+
+
+def test_resolves_inherited_super_typed_and_class_calls(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "base.py",
+        """\
+        class Animal:
+            def speak(self):
+                return "..."
+
+            def greet(self):
+                return self.speak()
+        """,
+    )
+    _write(
+        tmp_path,
+        "pets.py",
+        """\
+        from base import Animal
+
+
+        class Dog(Animal):
+            def speak(self):
+                return super().speak() + "woof"
+
+            def intro(self):
+                return self.greet()
+
+
+        def talk(pet: "Dog", other: Animal):
+            pet.intro()
+            other.speak()
+            Dog.speak(pet)
+            pet = make()  # rebound to an unknown value: no longer typed
+            pet.intro()
+
+
+        def make():
+            return Dog()
+        """,
+    )
+
+    index = build_index(tmp_path)
+
+    # Inherited from Animal in another file.
+    assert _pairs(index, "py:pets.py::Dog.intro") == [("Animal.greet", 9)]
+    # super() starts at the base class.
+    assert _pairs(index, "py:pets.py::Dog.speak") == [("Animal.speak", 6)]
+    # A call through self resolves to the class's own definition, not overrides.
+    assert _pairs(index, "py:base.py::Animal.greet") == [("Animal.speak", 6)]
+    talk = sorted(
+        (index.get(r.callee_id).file_path, r.callee_id.split("::")[1], r.line)
+        for r in index.callees_of("py:pets.py::talk")
+    )
+    assert talk == [
+        ("base.py", "Animal.speak", 14),
+        ("pets.py", "Dog.intro", 13),
+        ("pets.py", "Dog.speak", 15),
+        ("pets.py", "make", 16),
     ]
