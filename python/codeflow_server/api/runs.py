@@ -4,7 +4,8 @@ from pydantic import Field
 
 from codeflow_agent.contracts.models import Contract
 from codeflow_server.api.workspaces import trusted_workspace
-from codeflow_server.services.runs import RunAlreadyFinished, RunService
+from codeflow_server.services.runs import RunAlreadyFinished, RunService, RunStillActive
+from codeflow_server.storage.retention import RetentionPolicy
 from codeflow_server.storage.runs import RunNotFound, RunRecord
 
 router = APIRouter(prefix="/runs", tags=["runs"])
@@ -33,6 +34,40 @@ def start_run(body: StartRunRequest, request: Request) -> RunRecord:
 @router.get("")
 def list_runs(request: Request, workspace_id: str | None = None) -> list[RunRecord]:
     return _service(request).store.list(workspace_id)
+
+
+class StorageSummary(Contract):
+    runs: int
+    bytes: int
+    policy: RetentionPolicy
+
+
+@router.get("/storage")
+def storage_summary(request: Request, workspace_id: str | None = None) -> StorageSummary:
+    """How many runs are kept and how much disk they use, with the retention policy."""
+    service = _service(request)
+    runs = service.store.list(workspace_id)
+    return StorageSummary(
+        runs=len(runs),
+        bytes=sum(service.store.size(r.id) for r in runs),
+        policy=service.retention,
+    )
+
+
+@router.delete("", status_code=200)
+def clear_runs(request: Request, workspace_id: str) -> dict[str, list[str]]:
+    """Delete a workspace's finished runs; active runs are kept."""
+    return {"deleted": _service(request).clear(workspace_id)}
+
+
+@router.delete("/{run_id}", status_code=204)
+def delete_run(run_id: str, request: Request) -> None:
+    try:
+        _service(request).delete(run_id)
+    except RunNotFound:
+        raise HTTPException(status_code=404, detail="Run not found") from None
+    except RunStillActive:
+        raise HTTPException(status_code=409, detail="Cancel the run before deleting it") from None
 
 
 @router.get("/{run_id}")

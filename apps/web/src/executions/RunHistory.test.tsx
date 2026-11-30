@@ -23,6 +23,8 @@ function serve(runs: () => RunRecord[]) {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const json = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => String(body) });
     if (url === "/api/runs" && init?.method === "POST") return json(run({ state: "queued", hasTrace: false }), 202);
+    if (init?.method === "DELETE") return json(null, 204);
+    if (url.startsWith("/api/runs/storage")) return json({ runs: 1, bytes: 2048, policy: { maxRunsPerWorkspace: 50, maxTotalMb: 1024, maxAgeDays: 30 } });
     if (url.startsWith("/api/runs?")) return json(runs());
     if (url.endsWith("/trace")) return json(trace);
     if (url.endsWith("/tests")) return json({ tests: [{ nodeId: "tests/test_cart.py::test_total", name: "test_total", filePath: "tests/test_cart.py", line: 1, markers: [] }] });
@@ -76,4 +78,19 @@ it("cancels an active run from the explorer and from history", async () => {
   fireEvent.click(fromExplorer);
   fireEvent.click(fromHistory);
   await vi.waitFor(() => expect(fetch.mock.calls.filter(([url]) => url === "/api/runs/run-1/cancel")).toHaveLength(2));
+});
+
+it("deletes one recording or all of them after confirmation", async () => {
+  const fetch = serve(() => [run({})]);
+  const confirm = vi.fn(() => true);
+  vi.stubGlobal("confirm", confirm);
+  renderWith(<RunHistory workspaceId="w1" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Delete run of test_total" }));
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/runs/run-1", { method: "DELETE" }));
+  confirm.mockReturnValueOnce(false);
+  fireEvent.click(await screen.findByRole("button", { name: "Delete all recordings" }));
+  expect(fetch.mock.calls.some(([url, init]) => url === "/api/runs?workspace_id=w1" && init?.method === "DELETE")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Delete all recordings" }));
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/runs?workspace_id=w1", { method: "DELETE" }));
+  expect(screen.getByText(/Keeps the last 50 runs, 30 days, 1024 MB in total/)).toBeTruthy();
 });
