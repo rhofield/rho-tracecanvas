@@ -1,16 +1,34 @@
 import { useMemo, useRef, useState } from "react";
 import { parseRecording, type Recording } from "./recording";
-import { projectWorkflow } from "./graph/projection";
+import { projectWorkflow, type WorkflowNode } from "./graph/projection";
+import { openInvocation } from "./graph/navigation";
+import { pathToRoot } from "./graph/invocationTree";
+import { ScopeNavigation } from "./ScopeNavigation";
 import { WorkflowCanvas } from "./WorkflowCanvas";
 
 /** Local recordings are the source until recording retrieval endpoints are available. */
 export function RecordingCanvas() {
   const [recording, setRecording] = useState<Recording>();
   const [rootId, setRootId] = useState("");
+  const [recordingId, setRecordingId] = useState("");
+  const [selectedNode, setSelectedNode] = useState<WorkflowNode>();
+  const [pendingNode, setPendingNode] = useState<WorkflowNode>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const request = useRef(0);
   const graph = useMemo(() => recording && rootId ? projectWorkflow(recording.tree, rootId) : undefined, [recording, rootId]);
+  const scope = recording?.tree.byId.get(rootId);
+  const entryId = scope ? pathToRoot(scope)[0].invocation.id : "";
+  function navigate(id: string) {
+    if (!recording?.tree.byId.has(id)) return;
+    setRootId(id); setSelectedNode(undefined); setPendingNode(undefined);
+  }
+  function openNode(node: WorkflowNode) {
+    if (!recording) return;
+    const target = openInvocation(recording.tree, rootId, node);
+    if (target) navigate(target.invocation.id);
+    else if (node.hasChildren && node.invocationIds.length > 1) setPendingNode(node);
+  }
   return <div className="flex h-full min-h-0 flex-col gap-3">
     <label className="text-xs text-zinc-300">Import recording (.jsonl)
       <input className="ml-3" type="file" accept=".jsonl,application/json" onChange={async event => {
@@ -23,6 +41,8 @@ export function RecordingCanvas() {
           const result = parseRecording(await file.text());
           if (current !== request.current) return;
           setRecording(result); setRootId(result.tree.roots[0]?.invocation.id ?? "");
+          setRecordingId(`${result.run.id}:import:${current}`);
+          setSelectedNode(undefined); setPendingNode(undefined);
         } catch (reason) {
           if (current === request.current) setError(reason instanceof Error ? reason.message : "Cannot read recording.");
         } finally { if (current === request.current) setLoading(false); }
@@ -33,10 +53,15 @@ export function RecordingCanvas() {
     {!recording && <p>Record a test to see its workflow. Import its trace.jsonl to open it here.</p>}
     {recording && <>
       <p className="text-xs text-zinc-400">{recording.run.testId}</p>
-      {recording.tree.roots.length > 1 && <label>Root invocation <select value={rootId} onChange={event => setRootId(event.target.value)}>
+      {recording.tree.roots.length > 1 && <label>Root invocation <select value={entryId} onChange={event => navigate(event.target.value)}>
         {recording.tree.roots.map(root => <option key={root.invocation.id} value={root.invocation.id}>{root.symbol?.name ?? root.invocation.symbolId}</option>)}
       </select></label>}
-      <div className="min-h-0 flex-1">{graph ? <WorkflowCanvas graph={graph} /> : <p>No invocations were recorded.</p>}</div>
+      <ScopeNavigation tree={recording.tree} scopeId={rootId} onNavigate={navigate} pendingNode={pendingNode} onDismiss={() => setPendingNode(undefined)} />
+      {selectedNode?.hasChildren && !pendingNode && <button type="button" className="self-start rounded px-2 py-1 text-sm text-blue-300 hover:bg-zinc-800" onClick={() => openNode(selectedNode)}>
+        Open nested workflow: {selectedNode.label}
+      </button>}
+      <div className="min-h-0 flex-1">{graph ? <WorkflowCanvas key={recordingId} graph={graph} recordingId={recordingId}
+        onNodeSelect={node => { setSelectedNode(node); }} onNodeDoubleClick={openNode} /> : <p>No invocations were recorded.</p>}</div>
     </>}
   </div>;
 }
