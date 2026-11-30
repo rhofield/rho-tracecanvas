@@ -9,6 +9,7 @@ export function ReplayControls({ state, dispatch, run }: { state: ReplayState; d
   const total = state.timeline.events.length;
   const end = atEnd(state);
   const last = state.execution.lastEvent;
+  const hasException = state.timeline.events.some(event => event.type === "exception");
   return <div role="toolbar" aria-label="Replay controls" className="flex flex-wrap items-center gap-1 text-zinc-200">
     <button type="button" className={button} onClick={() => dispatch({ type: "restart" })} disabled={state.cursor === 0}>Restart</button>
     {state.playing
@@ -17,6 +18,14 @@ export function ReplayControls({ state, dispatch, run }: { state: ReplayState; d
     <button type="button" className={button} onClick={() => dispatch({ type: "stepForward" })} disabled={end}>Step into</button>
     <button type="button" className={button} onClick={() => dispatch({ type: "stepOver" })} disabled={end}>Step over</button>
     <button type="button" className={button} onClick={() => dispatch({ type: "stepOut" })} disabled={end}>Step out</button>
+    <button type="button" className={button} onClick={() => dispatch({ type: "jumpToException" })} disabled={!hasException}>Next exception</button>
+    <button type="button" className={button} onClick={() => dispatch({ type: "jumpToEnd" })} disabled={end}>Jump to end</button>
+    <input type="range" aria-label="Replay timeline" className="mx-2 min-w-40 flex-1 accent-blue-400" min={0} max={total} step={1} list={`${state.runId}-exceptions`}
+      value={state.cursor} disabled={!total} aria-valuetext={`Event ${state.cursor} of ${total}`}
+      onChange={event => dispatch({ type: "seek", cursor: Number(event.target.value) })} />
+    <datalist id={`${state.runId}-exceptions`}>
+      {state.timeline.events.flatMap((event, index) => event.type === "exception" ? [<option key={index} value={index + 1} />] : [])}
+    </datalist>
     <output aria-label="Replay position" className="ml-2 text-xs text-zinc-400">
       Event {state.cursor} / {total}{last ? ` · ${last.type}` : ""}
     </output>
@@ -25,3 +34,4 @@ export function ReplayControls({ state, dispatch, run }: { state: ReplayState; d
     </output>}
   </div>;
 }
+
