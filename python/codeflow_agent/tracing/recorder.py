@@ -5,7 +5,7 @@ whose parent is the nearest enclosing *recorded* invocation, so calls made
 through excluded code (stdlib callbacks, third-party wrappers) still attach to
 the project caller.
 
-Scope (plan section 7.3): one thread, synchronous calls. Generators and
+Scope: one thread, synchronous calls. Generators and
 coroutines are recorded once, marked ``incomplete`` with an ``unsupported``
 reason, and their bodies are not traced.
 """
@@ -56,7 +56,7 @@ RECORD_OVERHEAD_BYTES = 300
 
 @dataclass(frozen=True)
 class RecordingLimits:
-    """Whole-trace limits (plan 7.4). Proposed defaults, not benchmarked."""
+    """Whole-trace limits. Proposed defaults, not benchmarked."""
 
     max_events: int = 100_000
     max_trace_bytes: int = 100 * 1024 * 1024

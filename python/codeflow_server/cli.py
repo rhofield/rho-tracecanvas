@@ -13,6 +13,7 @@ from collections.abc import Sequence
 
 from codeflow_server import __version__
 from codeflow_server.app import create_app, web_dist_dir
+from codeflow_server.security import SessionSecurity
 from codeflow_server.services.runs import DEFAULT_TIMEOUT_S
 from codeflow_server.storage.retention import RetentionPolicy
 from codeflow_server.workspaces import WorkspaceRegistry
@@ -84,16 +85,18 @@ def run_open(
         print(f"codeflow: {exc}", file=sys.stderr)
         return 2
 
-    url = f"http://{host}:{port}/"
+    security = SessionSecurity.for_launch(host, port)
+    url = security.launch_url()
     print(f"Opened workspace '{workspace.name}' ({workspace.root})")
     if not (web_dist_dir() / "index.html").is_file():
         print("Frontend not built; run `npm run build` or use `npm run dev`. Serving the API only.")
     print(f"Codeflow running at {url}")
+    print("Keep this URL private: it contains the session token for this launch.")
 
     if open_browser:
         threading.Timer(1.0, webbrowser.open, args=(url,)).start()
 
-    app = create_app(registry, run_timeout_s=run_timeout_s, retention=retention)
+    app = create_app(registry, run_timeout_s=run_timeout_s, retention=retention, security=security)
     uvicorn.run(app, host=host, port=port, log_level="warning")
     return 0
 

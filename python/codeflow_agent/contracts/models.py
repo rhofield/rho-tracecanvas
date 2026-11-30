@@ -1,4 +1,4 @@
-"""Canonical data model (implementation plan section 6).
+"""Canonical data model.
 
 Field names are snake_case in Python and camelCase on the wire. Nanosecond
 timestamps are strings so JavaScript never loses precision.
