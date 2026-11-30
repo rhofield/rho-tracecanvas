@@ -25,6 +25,7 @@ from codeflow_agent.contracts import (
     Invocation,
     InvocationRecord,
     InvocationStatus,
+    SnapshotRecord,
     Symbol,
     SymbolKind,
     SymbolRecord,
@@ -32,6 +33,7 @@ from codeflow_agent.contracts import (
     TraceEventType,
     TraceRecord,
 )
+from codeflow_agent.serialization import Snapshotter
 from codeflow_agent.tracing.source_filter import SourceFilter
 
 WORKING_TREE_REVISION = "working-tree"
@@ -64,9 +66,14 @@ class Recorder:
     """Records project-level calls of the current thread between ``start`` and ``stop``."""
 
     def __init__(
-        self, run_id: str, source_filter: SourceFilter, revision_id: str = WORKING_TREE_REVISION
+        self,
+        run_id: str,
+        source_filter: SourceFilter,
+        revision_id: str = WORKING_TREE_REVISION,
+        snapshotter: Snapshotter | None = None,
     ) -> None:
         self.run_id = run_id
+        self.snapshotter = snapshotter or Snapshotter()
         self.source_filter = source_filter
         self.revision_id = revision_id
         self.records: list[TraceRecord] = []
@@ -201,7 +208,10 @@ class Recorder:
             start_ns=_now(),
         )
         self._stack.append(active)
-        self._emit_event("call", active, line=code.co_firstlineno)
+        # Snapshot now: later in-place mutation must not change the recorded inputs.
+        inputs = self._snapshot(self.snapshotter.arguments, _arguments(frame))
+        active.fields["input_snapshot_id"] = inputs
+        self._emit_event("call", active, line=code.co_firstlineno, snapshot_id=inputs)
         return self._trace_local
 
     def _trace_local(self, frame: FrameType, event: str, arg: Any) -> Any:
@@ -212,6 +222,11 @@ class Recorder:
                 self._finish(active, "returned")
             return None
         return self._trace_local
+
+    def _snapshot(self, make: Any, value: Any) -> str:
+        snapshot = make(value)
+        self.records.append(SnapshotRecord(snapshot=snapshot))
+        return snapshot.id
 
     def _pop(self, frame: FrameType) -> _Active | None:
         if not self._stack or self._stack[-1].frame is not frame:
@@ -233,6 +248,24 @@ class Recorder:
         )
         self._emit_event("call", active, metadata={"unsupported": kind})
         self._finish(active, "incomplete")
+
+
+def _arguments(frame: FrameType) -> dict[str, object]:
+    """The frame's parameters (positional, ``*args``, keyword-only, ``**kwargs``) at entry."""
+    code = frame.f_code
+    names = code.co_varnames
+    positional = code.co_argcount
+    keyword_only = code.co_kwonlyargcount
+    order = list(names[:positional])
+    extra = positional + keyword_only
+    if code.co_flags & inspect.CO_VARARGS:
+        order.append(names[extra])
+        extra += 1
+    order.extend(names[positional : positional + keyword_only])
+    if code.co_flags & inspect.CO_VARKEYWORDS:
+        order.append(names[extra])
+    local_values = frame.f_locals
+    return {name: local_values[name] for name in order if name in local_values}
 
 
 def _kind(code: CodeType) -> SymbolKind:
