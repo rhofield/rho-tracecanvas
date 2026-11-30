@@ -1,20 +1,29 @@
-import Ajv2020 from "ajv/dist/2020";
 import type { TraceLine } from "@codeflow/contracts";
-import schema from "@codeflow/contracts/schemas/trace.v1.schema.json";
+import { validateTraceLine as validate } from "../api/traceSchema";
 import { buildInvocationTree } from "./graph/invocationTree";
+import { snapshotLineId, TraceSnapshotSource } from "../inspector/snapshots";
 
-const validate = new Ajv2020({ strict: false }).compile<TraceLine>(schema);
+let imports = 0;
 
-/** Validate every JSONL record before exposing it to graph reconstruction. */
+/**
+ * Validate every structural JSONL record before exposing it to graph
+ * reconstruction. Snapshot lines are only indexed; their values are parsed
+ * and validated when the inspector first asks for them.
+ */
 export function parseRecording(text: string) {
   const lines: TraceLine[] = [];
+  const snapshots = new TraceSnapshotSource(`import-${++imports}`);
   for (const [index, raw] of text.split(/\r?\n/).entries()) {
     if (!raw.trim()) continue;
+    const snapshotId = lines.length > 0 ? snapshotLineId(raw) : undefined;
+    if (snapshotId !== undefined) { snapshots.addRaw(snapshotId, index + 1, raw); continue; }
     let value: unknown;
     try { value = JSON.parse(raw); }
     catch { throw new Error(`Line ${index + 1}: invalid JSON.`); }
     if (!validate(value)) throw new Error(`Line ${index + 1}: invalid trace record (${validate.errors?.[0]?.message}).`);
-    lines.push(value);
+    if (lines.length === 0 && value.kind !== "header") throw new Error("Recording must start with a trace header.");
+    if (value.kind === "snapshot") snapshots.addParsed(value);
+    else lines.push(value);
   }
   const header = lines[0];
   if (!header) throw new Error("Recording is empty.");
@@ -25,7 +34,7 @@ export function parseRecording(text: string) {
     const runId = line.kind === "invocation" ? line.invocation.runId : line.kind === "event" ? line.event.runId : undefined;
     if (runId !== undefined && runId !== header.run.id) throw new Error("Recording contains records from a different run.");
   }
-  return { run: header.run, tree: buildInvocationTree(lines) };
+  return { run: header.run, tree: buildInvocationTree(lines), snapshots };
 }
 
 export type Recording = ReturnType<typeof parseRecording>;
