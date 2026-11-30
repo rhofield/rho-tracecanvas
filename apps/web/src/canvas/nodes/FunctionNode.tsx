@@ -58,7 +58,10 @@ export function FunctionNode({ data, selected }: { data: FunctionFlowNode["data"
       <strong title={node.label}>{node.label}</strong>
     </div>
     <div className="function-node__metadata">
-      <span className="function-node__status">{replay ? replayStates[replay.state] : statuses[node.status]}</span>
+      {/* Completed on replay but recorded as incomplete: a generator or coroutine the recorder does not trace inside. */}
+      {replay?.state === "completed" && node.status === "incomplete"
+        ? <span className="function-node__status" title="Generators and coroutines are recorded when they start, but the calls inside them are not traced.">Not traced</span>
+        : <span className="function-node__status">{replay ? replayStates[replay.state] : statuses[node.status]}</span>}
       {replay?.exception && replay.state !== "failed" && <span className="function-node__exception">Exception</span>}
       <span>{replay && node.count > 1 ? `${replay.reached}/` : ""}{node.count} {node.count === 1 ? "call" : "calls"}</span>
     </div>
