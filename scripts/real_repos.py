@@ -4,8 +4,9 @@
     uv run python scripts/real_repos.py --repo toolz -n 10
     uv run python scripts/real_repos.py --local path/to/project
 
-For each project it clones a pinned revision, makes a virtualenv with pytest
-and the project installed, collects the tests, then records a sample of them.
+For each project it clones a pinned revision, makes a virtualenv with pytest,
+pydantic (the agent needs it) and the project installed, collects the tests,
+then records a sample of them.
 Each sample is checked against Codeflow's primary invariant: recording must not
 change the test's outcome. It runs every test once without Codeflow and once
 recorded, compares outcomes, and validates the trace against the contracts.
@@ -91,6 +92,7 @@ def prepare(repo: Repo, workdir: Path, python_version: str) -> tuple[Path, str]:
             "-p",
             str(venv),
             "pytest",
+            "pydantic>=2.7",  # imported by the agent inside the project's process
             "-e",
             ".",
             *repo.extras,
