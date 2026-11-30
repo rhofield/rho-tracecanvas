@@ -89,3 +89,50 @@ def test_history_survives_restart_and_interrupted_runs_are_cancelled(tmp_path: P
         ("run-old", "cancelled"),
     ]
     assert client.get("/api/runs/..").status_code == 404
+
+
+SLOW = "import time\n\ndef test_slow():\n    time.sleep(30)\n"
+
+
+def _slow_workspace(client: TestClient, tmp_path: Path) -> str:
+    repo = tmp_path / "slow"
+    repo.mkdir()
+    (repo / "test_slow.py").write_text(SLOW)
+    workspace_id = client.post("/api/workspaces", json={"path": str(repo)}).json()["id"]
+    client.post(f"/api/workspaces/{workspace_id}/trust")
+    return workspace_id
+
+
+def test_cancels_running_and_queued_runs(client: TestClient, tmp_path: Path) -> None:
+    workspace_id = _slow_workspace(client, tmp_path)
+    body = {"workspaceId": workspace_id, "testId": "test_slow.py::test_slow"}
+    first = client.post("/api/runs", json=body).json()
+    queued = client.post("/api/runs", json=body).json()
+    deadline = time.monotonic() + 30
+    while client.get(f"/api/runs/{first['id']}").json()["state"] != "running":
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+
+    assert client.post(f"/api/runs/{queued['id']}/cancel").json()["state"] == "cancelled"
+    assert client.post(f"/api/runs/{first['id']}/cancel").status_code == 202
+    assert wait_for(client, first["id"], timeout=20)["state"] == "cancelled"
+    assert client.get(f"/api/runs/{queued['id']}").json()["state"] == "cancelled"
+    assert client.post(f"/api/runs/{first['id']}/cancel").status_code == 409
+    assert client.post("/api/runs/run-missing/cancel").status_code == 404
+
+
+def test_applies_the_requested_timeout(client: TestClient, tmp_path: Path) -> None:
+    workspace_id = _slow_workspace(client, tmp_path)
+    started = client.post(
+        "/api/runs",
+        json={
+            "workspaceId": workspace_id,
+            "testId": "test_slow.py::test_slow",
+            "timeoutSeconds": 1,
+        },
+    ).json()
+    run = wait_for(client, started["id"], timeout=20)
+    assert run["state"] == "timeout"
+    assert run["message"].startswith("Stopped after the 1 s timeout")
+    bad = {"workspaceId": workspace_id, "testId": "test_slow.py::test_slow", "timeoutSeconds": 0}
+    assert client.post("/api/runs", json=bad).status_code == 422
