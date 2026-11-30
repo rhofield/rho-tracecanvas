@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ReactFlow, Position, MarkerType } from "@xyflow/react";
+import { ReactFlow, Position, MarkerType, useReactFlow, useViewportStore } from "@xyflow/react";
+import { comfortablyInView } from "./viewport/anchor";
 import "@xyflow/react/dist/style.css";
 import { ExecutionOrderEdge, type ExecutionFlowEdge } from "./edges/ExecutionOrderEdge";
 import { FunctionNode, type FunctionFlowNode } from "./nodes/FunctionNode";
@@ -25,6 +26,22 @@ const edgeTypes = { "execution-order": ExecutionOrderEdge };
 export const LARGE_GRAPH_NODES = 100;
 const nodeTypes = { function: FunctionNode };
 const NO_MOVES: MovedNodes = new Map();
+
+/** Replay moves through the tree; when the current call drifts out of view, pan to it at the same zoom. */
+function FollowCurrent({ at }: { at?: { x: number; y: number } }) {
+  const { getViewport, setCenter } = useReactFlow();
+  const width = useViewportStore(s => s.width), height = useViewportStore(s => s.height);
+  const x = at?.x, y = at?.y;
+  useEffect(() => {
+    if (x === undefined || y === undefined || !width || !height) return;
+    const viewport = getViewport();
+    if (comfortablyInView(viewport, { width, height }, { x, y, width: WORKFLOW_NODE_WIDTH, height: WORKFLOW_NODE_HEIGHT })) return;
+    void setCenter(x + WORKFLOW_NODE_WIDTH / 2, y + WORKFLOW_NODE_HEIGHT / 2, { zoom: viewport.zoom, duration: 300 });
+    // Only a new current call should move the view, not resizing or the user panning.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [x, y]);
+  return null;
+}
 
 /** Read-only rendering boundary; domain graphs stay independent of React Flow. */
 export function WorkflowCanvas({ graph, recordingId, replay, onNodeClick, onNodeSelect, onNodeDoubleClick }: WorkflowCanvasProps) {
@@ -103,6 +120,7 @@ export function WorkflowCanvas({ graph, recordingId, replay, onNodeClick, onNode
       }))}
       deleteKeyCode={null} onNodeClick={(_, node) => onNodeClick?.(node.data.workflow as WorkflowNode)}
       onNodeDoubleClick={(_, node) => onNodeDoubleClick?.(node.data.workflow as WorkflowNode)}>
+      <FollowCurrent at={replay?.currentNodeId ? nodes.find(node => node.id === replay.currentNodeId)?.position : undefined} />
       <ViewportTools moved={moved.size > 0} onResetLayout={() => setMoves({ key: layoutKey, moved: NO_MOVES })} />
     </ReactFlow>
   </div>;
