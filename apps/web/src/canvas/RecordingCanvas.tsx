@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { parseRecording, type Recording } from "./recording";
 import { projectWorkflow, type WorkflowNode } from "./graph/projection";
 import { openInvocation } from "./graph/navigation";
@@ -7,8 +7,10 @@ import { ScopeNavigation } from "./ScopeNavigation";
 import { WorkflowCanvas } from "./WorkflowCanvas";
 import { ReplayPanel } from "../replay/ReplayPanel";
 import { useInspectionStore } from "../stores/inspection";
+import { useRunView } from "../stores/runs";
+import { fetchTrace } from "../api/runs";
 
-/** Local recordings are the source until recording retrieval endpoints are available. */
+/** Shows the run opened from the explorer, or a trace.jsonl imported from disk. */
 export function RecordingCanvas() {
   const [recording, setRecording] = useState<Recording>();
   const [rootId, setRootId] = useState("");
@@ -22,6 +24,26 @@ export function RecordingCanvas() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const request = useRef(0);
+  const openRunId = useRunView(s => s.openRunId);
+  const openRun = useRunView(s => s.openRun);
+  async function load(read: () => Promise<string>, source: string) {
+    const current = ++request.current;
+    setLoading(true); setError("");
+    try {
+      const result = parseRecording(await read());
+      if (current !== request.current) return;
+      setRecording(result); inspectRecording(result); setRootId(result.tree.roots[0]?.invocation.id ?? "");
+      setRecordingId(`${result.run.id}:${source}:${current}`);
+      setSelectedNode(undefined); setPendingNode(undefined);
+    } catch (reason) {
+      if (current === request.current) setError(reason instanceof Error ? reason.message : "Cannot read recording.");
+    } finally { if (current === request.current) setLoading(false); }
+  }
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    if (openRunId) void loadRef.current(() => fetchTrace(openRunId), "run");
+  }, [openRunId]);
   const graph = useMemo(() => recording && rootId ? projectWorkflow(recording.tree, rootId) : undefined, [recording, rootId]);
   const scope = recording?.tree.byId.get(rootId);
   const entryId = scope ? pathToRoot(scope)[0].invocation.id : "";
@@ -37,26 +59,15 @@ export function RecordingCanvas() {
   }
   return <div className="flex h-full min-h-0 flex-col gap-3">
     <label className="text-xs text-zinc-300">Import recording (.jsonl)
-      <input className="ml-3" type="file" accept=".jsonl,application/json" onChange={async event => {
+      <input className="ml-3" type="file" accept=".jsonl,application/json" onChange={event => {
         const file = event.target.files?.[0];
         event.target.value = "";
-        if (!file) return;
-        const current = ++request.current;
-        setLoading(true); setError("");
-        try {
-          const result = parseRecording(await file.text());
-          if (current !== request.current) return;
-          setRecording(result); inspectRecording(result); setRootId(result.tree.roots[0]?.invocation.id ?? "");
-          setRecordingId(`${result.run.id}:import:${current}`);
-          setSelectedNode(undefined); setPendingNode(undefined);
-        } catch (reason) {
-          if (current === request.current) setError(reason instanceof Error ? reason.message : "Cannot read recording.");
-        } finally { if (current === request.current) setLoading(false); }
+        if (file) { openRun(undefined); void load(() => file.text(), "import"); }
       }} />
     </label>
     {loading && <p role="status">Loading recording…</p>}
     {error && <p role="alert" className="text-red-400">{error}</p>}
-    {!recording && <p>Record a test to see its workflow. Import its trace.jsonl to open it here.</p>}
+    {!recording && <p>Select a test in the explorer and record it to see its workflow, or import a trace.jsonl.</p>}
     {recording && <>
       <p className="text-xs text-zinc-400">{recording.run.testId}</p>
       {recording.tree.roots.length > 1 && <label>Root invocation <select value={entryId} onChange={event => navigate(event.target.value)}>
