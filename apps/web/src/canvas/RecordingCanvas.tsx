@@ -61,7 +61,7 @@ export function RecordingCanvas() {
       {selectedNode?.hasChildren && !pendingNode && <button type="button" className="self-start rounded px-2 py-1 text-sm text-blue-300 hover:bg-zinc-800" onClick={() => openNode(selectedNode)}>
         Open nested workflow: {selectedNode.label}
       </button>}
-      {graph ? <ReplayPanel key={recordingId} recording={recording} graph={graph}>{replay =>
+      {graph ? <ReplayPanel key={recordingId} recording={recording} graph={graph} onNavigate={navigate}>{replay =>
         <div className="min-h-0 flex-1"><WorkflowCanvas key={recordingId} graph={graph} recordingId={recordingId} replay={replay}
           onNodeSelect={node => { setSelectedNode(node); }} onNodeDoubleClick={openNode} /></div>}
       </ReplayPanel> : <p>No invocations were recorded.</p>}
