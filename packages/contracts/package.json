@@ -1,6 +1,7 @@
 {
   "name": "@codeflow/contracts",
   "private": true,
+  "license": "MIT",
   "version": "1.0.0",
   "type": "module",
   "description": "Codeflow trace contracts. Generated from python/codeflow_agent/contracts; do not edit generated files.",
