@@ -3,6 +3,7 @@ import { useActiveWorkspace, useActiveWorkspaceId, useOpenWorkspace, useWorkspac
 import { useStaticIndex } from "../api/symbols";
 import { useSymbolNavigation } from "../stores/symbolNavigation";
 import { SymbolBrowser } from "../inspector/SymbolBrowser";
+import { TestExplorer } from "./TestExplorer";
 import { buildModuleTree, isTestSymbol, type SymbolEntry, type TreeEntry } from "./moduleTree";
 
 const KIND_BADGE: Record<string, string> = { class: "C", function: "ƒ", method: "m" };
@@ -69,6 +70,7 @@ export function WorkspaceExplorer() {
   const workspace = useActiveWorkspace();
   const choose = useActiveWorkspaceId(s => s.choose);
   const closeSymbol = useSymbolNavigation(s => s.close);
+  const [tab, setTab] = useState<"tests" | "files">("tests");
   if (isPending) return <p>Loading workspace…</p>;
   if (isError) return <p className="text-red-400">Cannot reach the Codeflow server.</p>;
   return <div className="flex flex-col gap-3">
@@ -80,6 +82,15 @@ export function WorkspaceExplorer() {
       : workspace && <p className="font-medium text-zinc-100">{workspace.name}</p>}
     {workspace ? <p className="truncate text-xs text-zinc-500" title={workspace.root}>{workspace.root}</p> : <p>No workspace open.</p>}
     <OpenFolder />
-    {workspace && <SymbolBrowser key={workspace.id} workspaceId={workspace.id}><ModuleTree workspaceId={workspace.id} /></SymbolBrowser>}
+    {workspace && <>
+      <div role="tablist" aria-label="Explorer view" className="flex gap-1 border-b border-zinc-800 text-xs">
+        {(["tests", "files"] as const).map(name => <button key={name} type="button" role="tab" aria-selected={tab === name}
+          onClick={() => setTab(name)}
+          className={`px-2 py-1 capitalize ${tab === name ? "border-b-2 border-blue-400 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{name}</button>)}
+      </div>
+      {tab === "tests"
+        ? <TestExplorer key={workspace.id} workspace={workspace} />
+        : <SymbolBrowser key={workspace.id} workspaceId={workspace.id}><ModuleTree workspaceId={workspace.id} /></SymbolBrowser>}
+    </>}
   </div>;
 }
