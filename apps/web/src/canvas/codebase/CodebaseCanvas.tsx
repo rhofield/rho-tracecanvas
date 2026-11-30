@@ -1,0 +1,116 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Handle, MarkerType, Position, ReactFlow, useReactFlow, type Edge, type Node } from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+import { useImportGraph, useStaticCalls } from "../../api/codebase";
+import { useStaticIndex } from "../../api/symbols";
+import { useSymbolNavigation } from "../../stores/symbolNavigation";
+import { useLayoutStore } from "../../stores/layout";
+import { ViewportTools } from "../ViewportTools";
+import { projectCodebase, type ModuleGraphNode, type SymbolGraphNode } from "./codebaseGraph";
+import { layoutCodebase, type CodebaseLayout } from "./layout";
+import "./codebase.css";
+
+type ModuleFlowNode = Node<{ module: ModuleGraphNode; onToggle: () => void }, "module">;
+type SymbolFlowNode = Node<{ node: SymbolGraphNode; selected: boolean }, "symbol">;
+
+function ModuleNode({ data }: { data: ModuleFlowNode["data"] }) {
+  const { module } = data;
+  return <div className={`codebase-module${module.expanded ? " codebase-module--open" : ""}`}>
+    <Handle type="target" position={Position.Left} isConnectable={false} />
+    <button type="button" className="codebase-module__title nodrag" aria-expanded={module.expanded} onClick={data.onToggle}
+      title={module.expanded ? "Collapse module" : "Show functions and classes"}>
+      <span aria-hidden="true">{module.expanded ? "▾" : "▸"}</span> {module.label}
+    </button>
+    {!module.expanded && <span className="codebase-module__meta">{module.symbolCount} {module.symbolCount === 1 ? "definition" : "definitions"}</span>}
+    <Handle type="source" position={Position.Right} isConnectable={false} />
+  </div>;
+}
+
+function SymbolNode({ data }: { data: SymbolFlowNode["data"] }) {
+  const { symbol } = data.node;
+  return <div className={`codebase-symbol${data.selected ? " codebase-symbol--selected" : ""}`} title={symbol.signature ?? symbol.qualifiedName}>
+    <Handle type="target" position={Position.Top} isConnectable={false} />
+    <span className="codebase-symbol__icon" aria-hidden="true">{symbol.kind === "class" ? "C" : "ƒ"}</span>
+    <span className="codebase-symbol__name">{data.node.label}</span>
+    <Handle type="source" position={Position.Bottom} isConnectable={false} />
+  </div>;
+}
+
+const nodeTypes = { module: ModuleNode, symbol: SymbolNode };
+
+/** Opening or closing a module changes the whole arrangement, so frame it again. */
+function FitOnLayout({ layout }: { layout: CodebaseLayout }) {
+  const { fitView } = useReactFlow();
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => { void fitView({ duration: 200 }); });
+    return () => cancelAnimationFrame(frame);
+  }, [layout, fitView]);
+  return null;
+}
+
+/** The project as a canvas of modules and import edges; a module opens into its functions and their static calls. */
+export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
+  const imports = useImportGraph(workspaceId);
+  const calls = useStaticCalls(workspaceId);
+  const index = useStaticIndex(workspaceId);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const history = useSymbolNavigation(s => s.history);
+  const openSymbol = useSymbolNavigation(s => s.open);
+  const showInspector = useLayoutStore(s => s.showInspector);
+  const selectedId = history.at(-1);
+  const graph = useMemo(() => imports.data && calls.data && index.data
+    ? projectCodebase(imports.data, calls.data, index.data.symbols, expanded) : undefined, [imports.data, calls.data, index.data, expanded]);
+  const [layout, setLayout] = useState<{ graph: typeof graph; positions?: CodebaseLayout; error?: string }>();
+  useEffect(() => {
+    if (!graph) return;
+    let active = true;
+    layoutCodebase(graph).then(
+      positions => { if (active) setLayout({ graph, positions }); },
+      error => { if (active) setLayout({ graph, error: error instanceof Error ? error.message : "Layout failed" }); },
+    );
+    return () => { active = false; };
+  }, [graph]);
+  const positions = layout && layout.graph === graph ? layout.positions : undefined;
+  const toggle = useCallback((path: string) => setExpanded(previous => {
+    const next = new Set(previous);
+    if (next.has(path)) next.delete(path); else next.add(path);
+    return next;
+  }), []);
+  const nodes = useMemo<(ModuleFlowNode | SymbolFlowNode)[]>(() => !graph || !positions ? [] : graph.nodes.flatMap((node): (ModuleFlowNode | SymbolFlowNode)[] => {
+    const box = positions.get(node.id);
+    if (!box) return [];
+    const common = { id: node.id, position: { x: box.x, y: box.y }, width: box.width, height: box.height, draggable: false, connectable: false };
+    return node.kind === "module"
+      ? [{ ...common, type: "module" as const, data: { module: node, onToggle: () => toggle(node.path) }, style: { width: box.width, height: box.height } }]
+      : [{ ...common, type: "symbol" as const, parentId: node.parentId, extent: "parent" as const, data: { node, selected: node.id === selectedId } }];
+  }), [graph, positions, selectedId, toggle]);
+  const edges = useMemo<Edge[]>(() => (graph?.edges ?? []).map(edge => ({
+    id: edge.id, source: edge.source, target: edge.target, zIndex: 1,
+    className: `codebase-edge codebase-edge--${edge.kind}`,
+    markerEnd: { type: MarkerType.ArrowClosed },
+    label: edge.kind === "call" && edge.count > 1 ? `×${edge.count}` : undefined,
+    ariaLabel: edge.kind === "import" ? `${edge.source} imports ${edge.target}` : `${edge.source} calls ${edge.target} (statically inferred)`,
+  })), [graph]);
+
+  if (!workspaceId) return <p>Open a workspace to see its codebase.</p>;
+  const failed = imports.error ?? calls.error ?? index.error;
+  if (failed) return <p role="alert" className="text-red-400">{failed.message}</p>;
+  if (!graph) return <p role="status">Reading the codebase…</p>;
+  if (graph.nodes.length === 0) return <p>No Python modules found.</p>;
+  if (layout && layout.graph === graph && layout.error) return <p role="alert">Unable to arrange the codebase: {layout.error}</p>;
+  if (!positions) return <p role="status">Arranging modules…</p>;
+  return <div className="flex h-full min-h-0 flex-col gap-2">
+    <p className="text-xs text-zinc-400">Click a module to show its functions. Dashed lines are imports; solid lines are calls found by reading the source.</p>
+    <div className="min-h-80 flex-1" aria-label="Codebase canvas">
+      <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.1}
+        nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
+        zoomOnDoubleClick={false} onlyRenderVisibleElements={nodes.length > 200}
+        onNodeClick={(_, node) => {
+          if (node.type === "symbol") { openSymbol(node.id); showInspector(); }
+        }}>
+        <ViewportTools />
+        <FitOnLayout layout={positions} />
+      </ReactFlow>
+    </div>
+  </div>;
+}
