@@ -18,7 +18,7 @@ from codeflow_agent.contracts.models import Symbol, SymbolKind
 from codeflow_agent.tracing.recorder import WORKING_TREE_REVISION
 
 if TYPE_CHECKING:
-    from .references import Reference
+    from .references import ModuleImport, Reference
 
 from .scanner import ScannedFile, content_hash, iter_source_files
 from .signatures import docstring, signature
@@ -51,6 +51,7 @@ class SymbolIndex:
     files: dict[str, FileSymbols] = field(default_factory=dict)
     failures: list[ParseFailure] = field(default_factory=list)
     references: list[Reference] = field(default_factory=list)
+    imports: list[ModuleImport] = field(default_factory=list)
     _by_id: dict[str, Symbol] = field(default_factory=dict, repr=False)
 
     def add(self, entry: FileSymbols) -> None:
@@ -182,7 +183,7 @@ def index_source(path: str, source: str, revision_id: str = WORKING_TREE_REVISIO
 
 def build_index(root: Path, revision_id: str = WORKING_TREE_REVISION) -> SymbolIndex:
     """Parse every project file under ``root``. Files that fail to parse are reported, not fatal."""
-    from .references import find_references
+    from .references import find_imports, find_references
 
     root = Path(root).resolve()
     index = SymbolIndex()
@@ -203,4 +204,5 @@ def build_index(root: Path, revision_id: str = WORKING_TREE_REVISION) -> SymbolI
         index.add(FileSymbols(file=scanned, symbols=symbols))
         sources[rel] = source
     index.references = find_references(index, sources)
+    index.imports = find_imports(index, sources)
     return index
