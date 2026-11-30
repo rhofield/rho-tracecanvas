@@ -227,6 +227,8 @@ def _preview(node: Node) -> str:
         return inner if kind == "arguments" else f"{node['type']}({inner})"
     if kind == "enum":
         return f"{node['type']}.{node['value']}"
+    if kind == "exception":
+        return f"{node['type']}({json.dumps(node['message']) if node['message'] else ''})"
     if kind == "redacted":
         return "<redacted>"
     if kind == "cycle":
@@ -234,6 +236,17 @@ def _preview(node: Node) -> str:
     if kind == "depth_limit":
         return f"<{node['type']} …>"
     return f"<{node['type']} object>"
+
+
+def _exception_message(exc: BaseException) -> str | None:
+    """``str(exc)`` only when that cannot run user code; otherwise ``None``."""
+    if not all(type(a) in (str, int, float, bool, type(None)) for a in exc.args):
+        return None
+    if type(exc).__str__ is BaseException.__str__:
+        return BaseException.__str__(exc)
+    if type(exc).__module__ == "builtins":
+        return str(exc)  # C-implemented __str__ (KeyError, OSError, ...)
+    return None
 
 
 class Snapshotter:
@@ -251,6 +264,27 @@ class Snapshotter:
     def arguments(self, values: Mapping[str, object]) -> ValueSnapshot:
         walk = _Walk(self.limits)
         return self._finish(walk, walk.named(values))
+
+    def exception(
+        self, exc: BaseException, frames: list[dict[str, Any]] | None = None
+    ) -> ValueSnapshot:
+        """Type, message, args and traceback frames (innermost last) of an exception."""
+        walk = _Walk(self.limits)
+        cls = type(exc)
+        node: Node = {
+            "type": _qualname(cls),
+            "kind": "exception",
+            "module": cls.__module__,
+            "message": _exception_message(exc),
+            "args": walk.node(exc.args, 1),
+        }
+        if frames:
+            node["traceback"] = frames[-self.limits.max_items :]
+            node["location"] = frames[-1]
+        cause = exc.__cause__ or (None if exc.__suppress_context__ else exc.__context__)
+        if cause is not None:
+            node["cause"] = {"type": _qualname(type(cause)), "message": _exception_message(cause)}
+        return self._finish(walk, node)
 
     def _finish(self, walk: _Walk, node: Node) -> ValueSnapshot:
         self._count += 1
