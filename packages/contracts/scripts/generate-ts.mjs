@@ -24,7 +24,7 @@ ts += `\nexport const SCHEMA_VERSION = ${JSON.stringify(schema["x-schema-version
 if (process.argv.includes("--check")) {
   const current = readFileSync(outPath, "utf8");
   if (current !== ts) {
-    console.error("generated/trace.ts is out of date. Run: npm run generate --workspace @codeflow/contracts");
+    console.error("generated/trace.ts is out of date. Run: npm run generate --workspace @tracecanvas/contracts");
     process.exit(1);
   }
 } else {

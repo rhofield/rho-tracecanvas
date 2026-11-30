@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from codeflow_server.app import create_app
-from codeflow_server.cli import build_parser, main
+from tracecanvas_server.app import create_app
+from tracecanvas_server.cli import build_parser, main
 
 
 @pytest.fixture
@@ -41,9 +41,9 @@ def test_unknown_workspace_is_404(client: TestClient) -> None:
 
 
 def test_serves_built_frontend(tmp_path: Path) -> None:
-    (tmp_path / "index.html").write_text("<h1>Codeflow</h1>")
+    (tmp_path / "index.html").write_text("<h1>TraceCanvas</h1>")
     client = TestClient(create_app(web_dist=tmp_path))
-    assert "Codeflow" in client.get("/").text
+    assert "TraceCanvas" in client.get("/").text
     assert client.get("/api/health").status_code == 200
 
 

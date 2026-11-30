@@ -5,7 +5,7 @@ import "monaco-editor/esm/vs/basic-languages/python/python.contribution";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { useEffect, useRef } from "react";
 
-// Bundle Monaco with the app instead of fetching it from a CDN: Codeflow is local-first.
+// Bundle Monaco with the app instead of fetching it from a CDN: TraceCanvas is local-first.
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
 
@@ -29,9 +29,9 @@ export default function MonacoSource({ path, content, startLine, endLine, markLi
     if (!editor) return;
     const ranges: monaco.editor.IModelDeltaDecoration[] = [{
       range: new monaco.Range(startLine, 1, endLine, 1),
-      options: { isWholeLine: true, className: "codeflow-symbol-range", linesDecorationsClassName: "codeflow-symbol-gutter" },
+      options: { isWholeLine: true, className: "tracecanvas-symbol-range", linesDecorationsClassName: "tracecanvas-symbol-gutter" },
     }];
-    if (markLine) ranges.push({ range: new monaco.Range(markLine, 1, markLine, 1), options: { isWholeLine: true, className: "codeflow-mark-line" } });
+    if (markLine) ranges.push({ range: new monaco.Range(markLine, 1, markLine, 1), options: { isWholeLine: true, className: "tracecanvas-mark-line" } });
     decorations.current?.clear();
     decorations.current = editor.createDecorationsCollection(ranges);
     editor.revealLinesInCenterIfOutsideViewport(startLine, Math.min(endLine, startLine + 20));

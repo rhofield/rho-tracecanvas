@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Symbol as CodeSymbol } from "@codeflow/contracts";
+import type { Symbol as CodeSymbol } from "@tracecanvas/contracts";
 import { StaticIndex } from "../analysis/correlate";
 
 export interface ParseFailure { path: string; message: string; line?: number | null; }

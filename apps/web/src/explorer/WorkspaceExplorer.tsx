@@ -74,7 +74,7 @@ export function WorkspaceExplorer() {
   const [tab, setTab] = useState<"tests" | "files" | "history">("tests");
   useOpenFinishedRun(workspace?.id);
   if (isPending) return <p>Loading workspace…</p>;
-  if (isError) return <p className="text-red-400">Cannot reach the Codeflow server.</p>;
+  if (isError) return <p className="text-red-400">Cannot reach the TraceCanvas server.</p>;
   return <div className="flex flex-col gap-3">
     {data.length > 1 && workspace
       ? <select aria-label="Workspace" value={workspace.id} onChange={e => { choose(e.target.value); closeSymbol(); }}

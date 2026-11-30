@@ -1,10 +1,10 @@
 from pathlib import Path
 
-from codeflow_agent.contracts import EventRecord, InvocationRecord, read_trace
-from codeflow_agent.runner import run_test
-from codeflow_agent.serialization import SnapshotLimits, Snapshotter
-from codeflow_agent.tracing.recorder import Recorder, RecordingLimits
-from codeflow_agent.tracing.source_filter import SourceFilter
+from tracecanvas_agent.contracts import EventRecord, InvocationRecord, read_trace
+from tracecanvas_agent.runner import run_test
+from tracecanvas_agent.serialization import SnapshotLimits, Snapshotter
+from tracecanvas_agent.tracing.recorder import Recorder, RecordingLimits
+from tracecanvas_agent.tracing.source_filter import SourceFilter
 
 LOOP = """
 def step(i):
@@ -66,7 +66,7 @@ def test_snapshot_limits_are_configurable(tmp_path: Path) -> None:
 def test_truncated_trace_file_is_marked_incomplete(tmp_path: Path) -> None:
     (tmp_path / "test_l.py").write_text(LOOP + "\n\ndef test_l():\n    assert main() == 499500\n")
     result = run_test(
-        tmp_path, "test_l.py::test_l", tmp_path / "out", extra_args=["--codeflow-max-events=20"]
+        tmp_path, "test_l.py::test_l", tmp_path / "out", extra_args=["--tracecanvas-max-events=20"]
     )
     assert result.outcome == "passed"  # the test itself is unaffected
     header, records = read_trace(result.trace_path)

@@ -1,7 +1,7 @@
 /* Generated from schemas/trace.v1.schema.json by scripts/generate-ts.mjs. Do not edit. */
 
 /**
- * One line of a Codeflow JSONL trace file, schema version 1.1.0. The first line is a TraceHeader; the rest are records tagged by kind.
+ * One line of a TraceCanvas JSONL trace file, schema version 1.1.0. The first line is a TraceHeader; the rest are records tagged by kind.
  */
 export type TraceLine = TraceHeader | SymbolRecord | InvocationRecord | EventRecord | SnapshotRecord | SourceRecord;
 

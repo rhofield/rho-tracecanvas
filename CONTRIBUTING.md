@@ -1,6 +1,6 @@
-# Contributing to Codeflow
+# Contributing to TraceCanvas
 
-Thanks for your interest in improving Codeflow. Bug reports, ideas and pull requests are all welcome.
+Thanks for your interest in improving TraceCanvas. Bug reports, ideas and pull requests are all welcome.
 
 ## Before you start
 
@@ -23,7 +23,7 @@ Useful commands:
 | --- | --- |
 | `npm run demo` | Build the UI and open the bundled example project |
 | `npm run dev` | Frontend dev server (proxies `/api` to port 7420) |
-| `uv run codeflow open .` | Run the local server on a folder |
+| `uv run tracecanvas open .` | Run the local server on a folder |
 | `npm run check` | Everything CI runs: ESLint, Ruff, type checks, Vitest, pytest |
 | `uv run ruff format .` | Format Python |
 

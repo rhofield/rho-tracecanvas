@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from codeflow_agent.contracts import (
+from tracecanvas_agent.contracts import (
     SCHEMA_VERSION,
     EventRecord,
     ExecutionRun,
@@ -159,5 +159,5 @@ def test_rejects_unknown_fields_and_kinds(tmp_path: Path) -> None:
 def test_committed_schema_is_up_to_date() -> None:
     committed = (SCHEMA_DIR / export_schema.schema_filename()).read_text()
     assert committed == export_schema.render(), (
-        "Schema is stale. Run: npm run generate --workspace @codeflow/contracts"
+        "Schema is stale. Run: npm run generate --workspace @tracecanvas/contracts"
     )

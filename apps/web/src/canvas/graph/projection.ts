@@ -1,4 +1,4 @@
-import type { Invocation } from "@codeflow/contracts";
+import type { Invocation } from "@tracecanvas/contracts";
 import { compareExecutionOrder, type InvocationNode, type InvocationTree } from "./invocationTree";
 
 /** A visual node: one invocation, or a group of repeated invocations from the same call site. */

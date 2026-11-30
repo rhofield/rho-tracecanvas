@@ -1,6 +1,6 @@
 # basic_project
 
-A small synchronous Python project for exploring Codeflow. It prices an order through a short pipeline of nested calls:
+A small synchronous Python project for exploring TraceCanvas. It prices an order through a short pipeline of nested calls:
 
 ```
 checkout(raw_order)
@@ -22,4 +22,4 @@ Run the tests with plain pytest; the project has no dependencies beyond pytest:
 cd examples/basic_project && python -m pytest -q
 ```
 
-Open it in Codeflow from the repository root with `npm run demo`.
+Open it in TraceCanvas from the repository root with `npm run demo`.

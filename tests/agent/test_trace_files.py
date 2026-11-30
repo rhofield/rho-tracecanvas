@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from codeflow_agent.contracts import (
+from tracecanvas_agent.contracts import (
     SCHEMA_VERSION,
     EventRecord,
     IncompatibleTraceVersion,
@@ -13,7 +13,7 @@ from codeflow_agent.contracts import (
     SymbolRecord,
     read_trace,
 )
-from codeflow_agent.runner import run_test
+from tracecanvas_agent.runner import run_test
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "basic_project"
 

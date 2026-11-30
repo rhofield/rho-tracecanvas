@@ -1,4 +1,4 @@
-import type { Symbol as CodeSymbol, TraceEvent } from "@codeflow/contracts";
+import type { Symbol as CodeSymbol, TraceEvent } from "@tracecanvas/contracts";
 import { evidenceLines, executedLines, inferBranches, type InferredBranch } from "../analysis/branches";
 import { useBranches, useStaticIndex } from "../api/symbols";
 

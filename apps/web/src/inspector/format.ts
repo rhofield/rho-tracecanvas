@@ -1,4 +1,4 @@
-import type { Invocation } from "@codeflow/contracts";
+import type { Invocation } from "@tracecanvas/contracts";
 
 /** Wall-clock duration of an invocation, or undefined while it has no end time. */
 export function durationNs(invocation: Invocation): bigint | undefined {

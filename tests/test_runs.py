@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from codeflow_server.app import create_app
-from codeflow_server.storage.runs import RunRecord, RunStore
+from tracecanvas_server.app import create_app
+from tracecanvas_server.storage.runs import RunRecord, RunStore
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "basic_project"
 TEST_ID = "tests/test_checkout.py::test_checkout_totals_an_order"

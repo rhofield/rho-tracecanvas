@@ -8,7 +8,7 @@ Report them privately through GitHub: go to the repository's **Security** tab an
 
 ## Scope
 
-Codeflow runs a local web server and executes the tests of projects you open in it. Issues of particular interest:
+TraceCanvas runs a local web server and executes the tests of projects you open in it. Issues of particular interest:
 
 - Other websites or local processes being able to reach or drive the local server.
 - Ways to execute code in a workspace that has not been trusted.

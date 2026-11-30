@@ -1,7 +1,7 @@
 import sys
 
-from codeflow_agent.tracing.recorder import Recorder
-from codeflow_agent.tracing.source_filter import SourceFilter
+from tracecanvas_agent.tracing.recorder import Recorder
+from tracecanvas_agent.tracing.source_filter import SourceFilter
 
 NESTED = """
 def leaf(x):

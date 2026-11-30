@@ -1,4 +1,4 @@
-import type { Invocation, Symbol as CodeSymbol, TraceEvent, TraceLine } from "@codeflow/contracts";
+import type { Invocation, Symbol as CodeSymbol, TraceEvent, TraceLine } from "@tracecanvas/contracts";
 
 /** One invocation placed in the reconstructed call tree. */
 export interface InvocationNode {

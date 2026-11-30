@@ -4,25 +4,27 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-import codeflow_agent
-from codeflow_agent import discovery
-from codeflow_agent.discovery import InterpreterNotReady, check_interpreter
-from codeflow_server import app as app_module
-from codeflow_server.app import create_app
+import tracecanvas_agent
+from tracecanvas_agent import discovery
+from tracecanvas_agent.discovery import InterpreterNotReady, check_interpreter
+from tracecanvas_server import app as app_module
+from tracecanvas_server.app import create_app
 
 
 def test_isolated_agent_dir_holds_only_the_agent() -> None:
-    package = Path(codeflow_agent.__file__).resolve().parent
+    package = Path(tracecanvas_agent.__file__).resolve().parent
     target = discovery._isolated_agent_dir(package)
-    assert [p.name for p in target.iterdir()] == ["codeflow_agent"]
-    assert (target / "codeflow_agent" / "runner.py").read_bytes() == (
+    assert [p.name for p in target.iterdir()] == ["tracecanvas_agent"]
+    assert (target / "tracecanvas_agent" / "runner.py").read_bytes() == (
         package / "runner.py"
     ).read_bytes()
     assert discovery._isolated_agent_dir(package) == target  # reused, content-addressed
 
 
 def test_checkout_uses_the_source_tree_directly() -> None:
-    assert discovery.agent_pythonpath() == str(Path(codeflow_agent.__file__).resolve().parents[1])
+    assert discovery.agent_pythonpath() == str(
+        Path(tracecanvas_agent.__file__).resolve().parents[1]
+    )
 
 
 def test_interpreter_check_names_missing_packages(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -37,7 +39,7 @@ def test_interpreter_check_names_missing_packages(monkeypatch: pytest.MonkeyPatc
 def test_unready_interpreter_blocks_discovery(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("CODEFLOW_PYTHON", "/nonexistent/python")
+    monkeypatch.setenv("TRACECANVAS_PYTHON", "/nonexistent/python")
     client = TestClient(create_app(web_dist=tmp_path / "x", data_dir=tmp_path / "d"))
     workspace = client.post("/api/workspaces", json={"path": str(tmp_path)}).json()
     client.post(f"/api/workspaces/{workspace['id']}/trust")
@@ -49,9 +51,9 @@ def test_unready_interpreter_blocks_discovery(
 
 
 def test_packaged_ui_is_preferred(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("CODEFLOW_WEB_DIST", raising=False)
+    monkeypatch.delenv("TRACECANVAS_WEB_DIST", raising=False)
     (tmp_path / "index.html").write_text("packaged")
     monkeypatch.setattr(app_module, "_PACKAGED_WEB_DIST", tmp_path)
     assert app_module.web_dist_dir() == tmp_path
-    monkeypatch.setenv("CODEFLOW_WEB_DIST", "/elsewhere")
+    monkeypatch.setenv("TRACECANVAS_WEB_DIST", "/elsewhere")
     assert app_module.web_dist_dir() == Path("/elsewhere")

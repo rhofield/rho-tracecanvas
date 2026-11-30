@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Symbol as CodeSymbol } from "@codeflow/contracts";
+import type { Symbol as CodeSymbol } from "@tracecanvas/contracts";
 import { useStaticIndex, useSymbolNavigation, type SymbolReference } from "../api/symbols";
 import { useSymbolNavigation as useNavStore } from "../stores/symbolNavigation";
 import { SourceViewer } from "./SourceViewer";
