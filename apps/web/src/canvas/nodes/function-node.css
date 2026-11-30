@@ -1,0 +1,12 @@
+.function-node { box-sizing: border-box; width: 240px; height: 96px; padding: 11px 15px; border: 1px solid #52525b; border-radius: 12px; background: #18181b; color: #f4f4f5; font-family: inherit; box-shadow: 0 3px 9px #0003; }
+.function-node__heading { display: flex; align-items: center; gap: 8px; }
+.function-node__heading strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
+.function-node__icon { color: #a1a1aa; font-family: Georgia, serif; font-size: 22px; line-height: 22px; }
+.function-node__metadata { display: flex; justify-content: space-between; gap: 8px; margin-top: 5px; font-size: 11px; color: #a1a1aa; }
+.function-node__status { color: #86efac; }
+.function-node--raised .function-node__status { color: #fda4af; }
+.function-node--running .function-node__status { color: #93c5fd; }
+.function-node--incomplete .function-node__status { color: #fcd34d; }
+.function-node__nested { display: block; margin-top: 5px; color: #a1a1aa; font-size: 10px; }
+.function-node--selected { border-color: #93c5fd; box-shadow: 0 0 0 2px #93c5fd40; }
+.function-node .react-flow__handle { width: 8px; height: 8px; background: #a1a1aa; border: 2px solid #18181b; }
