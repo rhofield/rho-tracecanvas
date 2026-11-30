@@ -1,8 +1,27 @@
 # Codeflow
 
+[![CI](https://github.com/rhofield/codeflow/actions/workflows/ci.yml/badge.svg)](https://github.com/rhofield/codeflow/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Local-first visual code comprehension: record a pytest execution of a Python project and explore it as an interactive workflow.
 
+Pick a test, record it, and replay the calls it made as a graph. Step through the run, see each function's inputs and outputs, and jump to the source. Everything runs on your machine, and recordings stay in `~/.codeflow`.
+
+![Codeflow replaying a recorded test: the call graph in the centre, the inspector showing price_order's inputs, output and source on the right](docs/images/codeflow-canvas.png)
+
 See [`docs/known-limitations.md`](docs/known-limitations.md) for what Codeflow does not (yet) record or show.
+
+## Quickstart
+
+Requires Node 20+ with npm 11+, Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/rhofield/codeflow && cd codeflow
+npm install && uv sync
+npm run demo          # builds the UI and opens the bundled example project
+```
+
+Pick a test in the explorer, press **Record selected test**, then use the replay controls or click a node to inspect it. To use it on your own project, see [Install](#install).
 
 ## Layout
 
@@ -79,3 +98,11 @@ defaults = true                       # false drops the built-in rules
 ```
 
 For a single recording, pass `--codeflow-redact-key REGEX` or `--codeflow-redact-value REGEX` (repeatable). Redaction cannot recognise every secret, so treat traces as sensitive.
+
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and report security issues as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)
