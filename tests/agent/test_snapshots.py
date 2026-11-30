@@ -115,4 +115,4 @@ def main():
     snapshots = {
         r.snapshot.id: r.snapshot for r in t.recorder.records if isinstance(r, SnapshotRecord)
     }
-    assert snapshots[get.input_snapshot_id].representation == 'self=<Box object>, k="k"'
+    assert snapshots[get.input_snapshot_id].representation == 'self=<Box v=1>, k="k"'
