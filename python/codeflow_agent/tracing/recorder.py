@@ -33,6 +33,7 @@ from codeflow_agent.contracts import (
     TraceEvent,
     TraceEventType,
     TraceRecord,
+    ValueSnapshot,
 )
 from codeflow_agent.serialization import Snapshotter
 from codeflow_agent.tracing.source_filter import SourceFilter
@@ -93,6 +94,9 @@ class _Active:
     fields: dict[str, Any] = field(default_factory=dict)
     # Snapshot of the most recent exception seen in this frame.
     exception_snapshot_id: str | None = None
+    # The argument objects and their snapshot at entry, to detect in-place mutation.
+    arguments: dict[str, object] = field(default_factory=dict)
+    arguments_value: Any = None
 
 
 class Recorder:
@@ -292,7 +296,10 @@ class Recorder:
             start_ns=_now(),
         )
         # Snapshot now: later in-place mutation must not change the recorded inputs.
-        inputs = self._snapshot(self.snapshotter.arguments, _arguments(frame))
+        active.arguments = _arguments(frame)
+        snapshot = self.snapshotter.arguments(active.arguments)
+        inputs = self._keep(snapshot)
+        active.arguments_value = snapshot.value
         active.fields["input_snapshot_id"] = inputs
         self._emit_event("call", active, line=code.co_firstlineno, snapshot_id=inputs)
         # Pushed only once fully recorded, so a limit hit above leaves no half invocation.
@@ -327,15 +334,23 @@ class Recorder:
         elif event == "return":
             # Popped only after the closing records are written: if a limit is hit
             # first, stop() still closes this invocation as incomplete.
-            if arg is None and active.exception_snapshot_id and _is_unwinding(frame):
+            unwinding = arg is None and active.exception_snapshot_id and _is_unwinding(frame)
+            metadata = self._mutations(active)
+            if unwinding:
                 self._emit_event(
-                    "unwind", active, line=frame.f_lineno, snapshot_id=active.exception_snapshot_id
+                    "unwind",
+                    active,
+                    line=frame.f_lineno,
+                    snapshot_id=active.exception_snapshot_id,
+                    metadata=metadata,
                 )
                 active.fields["exception_snapshot_id"] = active.exception_snapshot_id
                 status: InvocationStatus = "raised"
             else:
                 output = self._snapshot(self.snapshotter.value, arg)
-                self._emit_event("return", active, line=frame.f_lineno, snapshot_id=output)
+                self._emit_event(
+                    "return", active, line=frame.f_lineno, snapshot_id=output, metadata=metadata
+                )
                 active.fields["output_snapshot_id"] = output
                 status = "returned"
             self._stack.pop()
@@ -366,8 +381,23 @@ class Recorder:
         self._exceptions[id(exc)] = (exc, snapshot_id)
         return snapshot_id
 
+    def _mutations(self, active: _Active) -> dict[str, Any] | None:
+        """Snapshot the arguments again at exit; recorded only if they changed in place.
+
+        The same argument *objects* are re-read, so rebinding a parameter name
+        inside the function is not reported as a change.
+        """
+        if not active.arguments:
+            return None
+        after = self.snapshotter.arguments(active.arguments)
+        if after.value == active.arguments_value:
+            return None
+        return {"argumentsAfterSnapshotId": self._keep(after)}
+
     def _snapshot(self, make: Any, value: Any) -> str:
-        snapshot = make(value)
+        return self._keep(make(value))
+
+    def _keep(self, snapshot: ValueSnapshot) -> str:
         self._charge((snapshot.size_bytes or 0) + RECORD_OVERHEAD_BYTES)
         self.records.append(SnapshotRecord(snapshot=snapshot))
         return snapshot.id
