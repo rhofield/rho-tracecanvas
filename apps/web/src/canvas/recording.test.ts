@@ -16,3 +16,13 @@ describe("recording import", () => {
     expect(() => parseRecording("")).toThrow("empty");
   });
 });
+
+it("accepts compatible schema versions", () => {
+  for (const version of ["1.0.1", "1.1.0"]) expect(parseRecording(recording().replace("1.0.0", version)).run.id).toBe("run");
+});
+it.each(["invocation", "event"])("rejects mixed-run %s records", kind => {
+  const lines = recording().split("\n").map(line => JSON.parse(line));
+  const line = lines.find(line => line.kind === kind);
+  line[kind].runId = "other-run";
+  expect(() => parseRecording(lines.map(line => JSON.stringify(line)).join("\n"))).toThrow("different run");
+});
