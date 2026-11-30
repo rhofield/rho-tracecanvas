@@ -13,5 +13,5 @@ interface InspectionState {
 
 export const useInspectionStore = create<InspectionState>((set) => ({
   setRecording: (recording) => set({ recording, node: undefined }),
-  select: (node) => set({ node }),
+  select: (node) => set((s) => s.node === node ? {} : { node }),
 }));
