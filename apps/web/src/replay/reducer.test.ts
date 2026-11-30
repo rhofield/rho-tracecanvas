@@ -126,3 +126,19 @@ describe("playback and stepping", () => {
     expect(run(start(), { type: "stepOut" }).cursor).toBe(1);
   });
 });
+
+describe("timeline jumps", () => {
+  it("jumps to the next exception, wrapping around", () => {
+    const first = replayReducer(createReplayState("run", timeline()), { type: "jumpToException" });
+    expect(first.cursor).toBe(5);
+    expect(first.execution.lastEvent?.type).toBe("exception");
+    expect(replayReducer(first, { type: "jumpToException" }).cursor).toBe(7);
+    expect(replayReducer(createReplayState("run", timeline(), 7), { type: "jumpToException" }).cursor).toBe(5);
+  });
+
+  it("jumps to completion and leaves traces without exceptions alone", () => {
+    expect(replayReducer(createReplayState("run", timeline()), { type: "jumpToEnd" }).cursor).toBe(specs.length);
+    const clean = createReplayState("run", buildTimeline(treeFromEvents([["call", "a"], ["return", "a"]])));
+    expect(replayReducer(clean, { type: "jumpToException" })).toBe(clean);
+  });
+});
