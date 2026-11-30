@@ -17,7 +17,12 @@ class WebUiHook(BuildHookInterface):
     PLUGIN_NAME = "codeflow-web"
 
     def initialize(self, version: str, build_data: dict[str, Any]) -> None:
-        if self.target_name != "wheel" or os.environ.get("CODEFLOW_SKIP_WEB"):
+        # Editable installs (`uv sync`) serve the UI from the checkout, so they need no build.
+        if (
+            self.target_name != "wheel"
+            or version == "editable"
+            or os.environ.get("CODEFLOW_SKIP_WEB")
+        ):
             return
         dist = Path(self.root) / "apps" / "web" / "dist"
         if not (dist / "index.html").is_file():
