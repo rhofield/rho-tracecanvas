@@ -406,9 +406,9 @@
       "type": "object"
     }
   },
-  "$id": "https://codeflow.local/schemas/trace/v1.json",
+  "$id": "https://tracecanvas.local/schemas/trace/v1.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "One line of a Codeflow JSONL trace file, schema version 1.1.0. The first line is a TraceHeader; the rest are records tagged by kind.",
+  "description": "One line of a TraceCanvas JSONL trace file, schema version 1.1.0. The first line is a TraceHeader; the rest are records tagged by kind.",
   "oneOf": [
     {
       "$ref": "#/$defs/TraceHeader"

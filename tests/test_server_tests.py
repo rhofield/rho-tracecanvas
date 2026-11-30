@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from codeflow_server.app import create_app
-from codeflow_server.workspaces import project_python
+from tracecanvas_server.app import create_app
+from tracecanvas_server.workspaces import project_python
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "basic_project"
 
@@ -51,10 +51,10 @@ def test_collection_failure_is_reported(client: TestClient, tmp_path: Path) -> N
 
 
 def test_prefers_the_project_virtualenv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("CODEFLOW_PYTHON", raising=False)
+    monkeypatch.delenv("TRACECANVAS_PYTHON", raising=False)
     python = tmp_path / ".venv" / "bin" / "python"
     python.parent.mkdir(parents=True)
     python.write_text("")
     assert project_python(tmp_path) == str(python)
-    monkeypatch.setenv("CODEFLOW_PYTHON", "/opt/py")
+    monkeypatch.setenv("TRACECANVAS_PYTHON", "/opt/py")
     assert project_python(tmp_path) == "/opt/py"

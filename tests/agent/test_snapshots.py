@@ -2,8 +2,8 @@ import dataclasses
 import enum
 from decimal import Decimal
 
-from codeflow_agent.contracts import SnapshotRecord
-from codeflow_agent.serialization import SnapshotLimits, Snapshotter
+from tracecanvas_agent.contracts import SnapshotRecord
+from tracecanvas_agent.serialization import SnapshotLimits, Snapshotter
 
 
 def snap(value, **limits):

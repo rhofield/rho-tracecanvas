@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Symbol as CodeSymbol, TraceEvent } from "@codeflow/contracts";
+import type { Symbol as CodeSymbol, TraceEvent } from "@tracecanvas/contracts";
 import { BranchesView } from "./BranchesView";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });

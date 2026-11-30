@@ -21,8 +21,8 @@ venv/
 .pytest_cache/
 *.egg-info/
 
-# Codeflow local data
-.codeflow/
+# TraceCanvas local data
+.tracecanvas/
 
 # Build output
 coverage/

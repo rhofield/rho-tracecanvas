@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { Symbol as CodeSymbol } from "@codeflow/contracts";
+import type { Symbol as CodeSymbol } from "@tracecanvas/contracts";
 import { StaticIndex } from "./correlate";
 
 const sym = (id: string, startLine: number, endLine: number, extra: Partial<CodeSymbol> = {}): CodeSymbol => ({

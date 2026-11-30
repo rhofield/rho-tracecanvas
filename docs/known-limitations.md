@@ -1,6 +1,6 @@
 # Known limitations
 
-Codeflow is an MVP. This page lists what it does not do, or does only partly, so a
+TraceCanvas is an MVP. This page lists what it does not do, or does only partly, so a
 recording is not read as more complete than it is. Limits are proposed defaults, not
 benchmarked values.
 
@@ -63,17 +63,17 @@ benchmarked values.
 - **One recording at a time.** Runs queue and execute one after another. Cancelling or a
   timeout (default 300 s) sends Ctrl-C to pytest and its child processes, then kills them
   after 5 s; a partial trace is kept when pytest manages to write one.
-- **The project's interpreter needs `pytest` and `pydantic>=2.7`.** Codeflow uses `.venv`,
-  `venv` or `env` in the project folder, or `CODEFLOW_PYTHON`, else its own Python. Other
+- **The project's interpreter needs `pytest` and `pydantic>=2.7`.** TraceCanvas uses `.venv`,
+  `venv` or `env` in the project folder, or `TRACECANVAS_PYTHON`, else its own Python. Other
   environment managers (conda, Poetry or Hatch environments outside the folder, tox) need
-  `CODEFLOW_PYTHON`. pydantic is loaded into the project's process and can conflict with a
+  `TRACECANVAS_PYTHON`. pydantic is loaded into the project's process and can conflict with a
   project that pins pydantic 1.
 - Discovery results are cached until you press refresh in the Tests tab.
 
 ## Storage and the server
 
-- Recordings live in `~/.codeflow/runs` (`CODEFLOW_HOME` moves them) as plain files. By
-  default Codeflow keeps the last 50 runs per workspace, for up to 30 days and 1 GB in
+- Recordings live in `~/.tracecanvas/runs` (`TRACECANVAS_HOME` moves them) as plain files. By
+  default TraceCanvas keeps the last 50 runs per workspace, for up to 30 days and 1 GB in
   total (`--keep-runs`, `--max-age-days`, `--max-history-mb`).
 - Open workspaces and trust decisions last for one server process; history persists.
 - The server binds to `127.0.0.1` and has no authentication or origin checks yet. Do not

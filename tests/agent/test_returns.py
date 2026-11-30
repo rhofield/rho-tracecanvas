@@ -1,4 +1,4 @@
-from codeflow_agent.contracts import SnapshotRecord
+from tracecanvas_agent.contracts import SnapshotRecord
 
 
 def _snapshots(t):

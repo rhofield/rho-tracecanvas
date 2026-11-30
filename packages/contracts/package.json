@@ -1,16 +1,16 @@
 {
-  "name": "@codeflow/contracts",
+  "name": "@tracecanvas/contracts",
   "private": true,
   "license": "MIT",
   "version": "1.0.0",
   "type": "module",
-  "description": "Codeflow trace contracts. Generated from python/codeflow_agent/contracts; do not edit generated files.",
+  "description": "TraceCanvas trace contracts. Generated from python/tracecanvas_agent/contracts; do not edit generated files.",
   "exports": {
     ".": "./generated/trace.ts",
     "./schemas/*": "./schemas/*"
   },
   "scripts": {
-    "generate": "uv run python -m codeflow_agent.contracts.export_schema schemas && node scripts/generate-ts.mjs",
+    "generate": "uv run python -m tracecanvas_agent.contracts.export_schema schemas && node scripts/generate-ts.mjs",
     "check": "node scripts/generate-ts.mjs --check",
     "test": "npm run check"
   },

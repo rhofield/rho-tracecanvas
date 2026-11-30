@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from codeflow_agent.runner import run_test
+from tracecanvas_agent.runner import run_test
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "basic_project"
 
@@ -94,7 +94,7 @@ def test_cancel_stops_a_running_test(tmp_path: Path) -> None:
 
 
 def test_kills_a_test_that_ignores_interrupts(tmp_path: Path) -> None:
-    from codeflow_agent.runner import run_pytest
+    from tracecanvas_agent.runner import run_pytest
 
     project = _write(
         tmp_path,

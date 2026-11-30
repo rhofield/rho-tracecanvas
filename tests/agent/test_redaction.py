@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from codeflow_agent.contracts import SnapshotRecord, read_trace
-from codeflow_agent.runner import run_test
-from codeflow_agent.serialization import Snapshotter
-from codeflow_agent.serialization.redaction import (
+from tracecanvas_agent.contracts import SnapshotRecord, read_trace
+from tracecanvas_agent.runner import run_test
+from tracecanvas_agent.serialization import Snapshotter
+from tracecanvas_agent.serialization.redaction import (
     DEFAULT_REDACTION,
     RedactionConfigError,
     RedactionRules,
@@ -65,7 +65,7 @@ def _project(tmp_path: Path, config: str) -> Path:
 def test_loads_project_rules_from_pyproject(tmp_path: Path) -> None:
     root = _project(
         tmp_path,
-        '[tool.codeflow.redaction]\nkeys = ["^ssn$"]\nvalues = ["^acct-"]\ndefaults = false\n',
+        '[tool.tracecanvas.redaction]\nkeys = ["^ssn$"]\nvalues = ["^acct-"]\ndefaults = false\n',
     )
     rules = load_redaction(root, keys=["pin"])
     assert rules.keys == ("^ssn$", "pin") and rules.values == ("^acct-",)
@@ -75,9 +75,9 @@ def test_loads_project_rules_from_pyproject(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "config",
     [
-        "[tool.codeflow.redaction]\nkeys = 'ssn'\n",
-        "[tool.codeflow.redaction]\ndefaults = 'no'\n",
-        "[tool.codeflow]\nredaction = 1\n",
+        "[tool.tracecanvas.redaction]\nkeys = 'ssn'\n",
+        "[tool.tracecanvas.redaction]\ndefaults = 'no'\n",
+        "[tool.tracecanvas]\nredaction = 1\n",
         "not toml [",
     ],
 )
@@ -87,13 +87,16 @@ def test_rejects_malformed_project_rules(tmp_path: Path, config: str) -> None:
 
 
 def test_recordings_apply_project_and_command_line_rules(tmp_path: Path) -> None:
-    root = _project(tmp_path / "proj", '[tool.codeflow.redaction]\nkeys = ["^ssn$"]\n')
+    root = _project(tmp_path / "proj", '[tool.tracecanvas.redaction]\nkeys = ["^ssn$"]\n')
     (root / "test_t.py").write_text(
         "def lookup(ssn, account, note):\n    return note\n\n"
         "def test_a():\n    lookup('123-45-6789', 'acct-42', 'hello')\n"
     )
     result = run_test(
-        root, "test_t.py::test_a", tmp_path / "out", extra_args=["--codeflow-redact-value=^acct-"]
+        root,
+        "test_t.py::test_a",
+        tmp_path / "out",
+        extra_args=["--tracecanvas-redact-value=^acct-"],
     )
     assert result.outcome == "passed", result.process.output
     header, records = read_trace(result.trace_path)
@@ -104,7 +107,7 @@ def test_recordings_apply_project_and_command_line_rules(tmp_path: Path) -> None
 
 
 def test_bad_rules_stop_the_run_with_a_clear_error(tmp_path: Path) -> None:
-    root = _project(tmp_path / "proj", '[tool.codeflow.redaction]\nkeys = ["("]\n')
+    root = _project(tmp_path / "proj", '[tool.tracecanvas.redaction]\nkeys = ["("]\n')
     (root / "test_t.py").write_text("def test_a():\n    pass\n")
     result = run_test(root, "test_t.py::test_a", tmp_path / "out")
     assert "Invalid redaction pattern" in result.process.output

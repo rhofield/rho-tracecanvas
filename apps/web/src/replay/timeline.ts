@@ -1,4 +1,4 @@
-import type { TraceEvent } from "@codeflow/contracts";
+import type { TraceEvent } from "@tracecanvas/contracts";
 import type { InvocationTree } from "../canvas/graph/invocationTree";
 
 /** Execution state after applying a prefix of the recorded events. */

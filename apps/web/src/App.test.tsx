@@ -28,7 +28,7 @@ describe("App", () => {
   it("renders the three-pane layout", () => {
     mockWorkspaces([]);
     renderApp();
-    expect(screen.getByRole("heading", { name: "Codeflow" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "TraceCanvas" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Explorer" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Canvas" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Inspector" })).toBeTruthy();
@@ -50,6 +50,6 @@ describe("App", () => {
   it("reports an unreachable server", async () => {
     mockWorkspaces(null, false);
     renderApp();
-    expect(await screen.findByText("Cannot reach the Codeflow server.")).toBeTruthy();
+    expect(await screen.findByText("Cannot reach the TraceCanvas server.")).toBeTruthy();
   });
 });

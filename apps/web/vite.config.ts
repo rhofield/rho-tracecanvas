@@ -3,12 +3,12 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-const apiTarget = process.env.CODEFLOW_API_URL ?? "http://127.0.0.1:7420";
-// The server requires a session token on /api. Start it with the same CODEFLOW_TOKEN
+const apiTarget = process.env.TRACECANVAS_API_URL ?? "http://127.0.0.1:7420";
+// The server requires a session token on /api. Start it with the same TRACECANVAS_TOKEN
 // so this proxy can present it; the Origin is rewritten to the server's own.
-const devToken = process.env.CODEFLOW_TOKEN;
+const devToken = process.env.TRACECANVAS_TOKEN;
 const proxyHeaders: Record<string, string> = { origin: apiTarget };
-if (devToken) proxyHeaders["x-codeflow-token"] = devToken;
+if (devToken) proxyHeaders["x-tracecanvas-token"] = devToken;
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
