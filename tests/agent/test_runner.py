@@ -58,3 +58,49 @@ def test_unknown_node_is_not_run(tmp_path: Path) -> None:
 def test_rejects_unsafe_node_ids(tmp_path: Path, node: str) -> None:
     with pytest.raises(ValueError):
         run_test(tmp_path, node, tmp_path / "out")
+
+
+SLOW_TEST = """
+import time
+
+def work(n):
+    time.sleep(0.05)
+    return n
+
+def test_slow():
+    for i in range(400):
+        work(i)
+"""
+
+
+def test_timeout_stops_the_test_and_keeps_a_partial_trace(tmp_path: Path) -> None:
+    project = _write(tmp_path, SLOW_TEST)
+    result = run_test(project, "test_t.py::test_slow", tmp_path / "out", timeout=2.0)
+    assert result.outcome == "timeout"
+    assert result.process.duration_s < 10
+    assert result.trace_path is not None
+    assert '"status":"incomplete"' in result.trace_path.read_text().splitlines()[0]
+
+
+def test_cancel_stops_a_running_test(tmp_path: Path) -> None:
+    import threading
+
+    project = _write(tmp_path, SLOW_TEST)
+    cancel = threading.Event()
+    threading.Timer(1.5, cancel.set).start()
+    result = run_test(project, "test_t.py::test_slow", tmp_path / "out", cancel=cancel)
+    assert result.outcome == "cancelled"
+    assert result.process.duration_s < 10
+
+
+def test_kills_a_test_that_ignores_interrupts(tmp_path: Path) -> None:
+    from codeflow_agent.runner import run_pytest
+
+    project = _write(
+        tmp_path,
+        "import signal, time\n\ndef test_stubborn():\n"
+        "    signal.signal(signal.SIGINT, signal.SIG_IGN)\n    time.sleep(60)\n",
+    )
+    result = run_pytest(project, ["-q", "test_t.py"], timeout=1.0, grace_s=0.5)
+    assert result.timed_out
+    assert result.duration_s < 10
