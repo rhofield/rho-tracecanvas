@@ -22,7 +22,7 @@ venv/
 *.egg-info/
 
 # TraceCanvas local data
-.tracecanvas/
+.rho-tracecanvas/
 
 # Build output
 coverage/

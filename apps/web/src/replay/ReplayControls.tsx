@@ -1,4 +1,4 @@
-import type { ExecutionRun } from "@tracecanvas/contracts";
+import type { ExecutionRun } from "@rho-tracecanvas/contracts";
 import { atEnd, REPLAY_SPEEDS } from "./reducer";
 import type { ReplayDispatch, ReplayState } from "./useReplay";
 

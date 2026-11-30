@@ -28,9 +28,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 
-from tracecanvas_agent.contracts import InvocationRecord, read_trace  # noqa: E402
-from tracecanvas_agent.discovery import discover_tests  # noqa: E402
-from tracecanvas_agent.runner import run_pytest, run_test  # noqa: E402
+from rho_tracecanvas_agent.contracts import InvocationRecord, read_trace  # noqa: E402
+from rho_tracecanvas_agent.discovery import discover_tests  # noqa: E402
+from rho_tracecanvas_agent.runner import run_pytest, run_test  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -106,7 +106,7 @@ def prepare(repo: Repo, workdir: Path, python_version: str) -> tuple[Path, str]:
 def plain_outcome(project: Path, python: str, node_id: str, timeout: float) -> tuple[str, float]:
     """The test's outcome without TraceCanvas loaded at all."""
     result = run_pytest(
-        project, ["-q", "-p", "no:tracecanvas", "--", node_id], python=python, timeout=timeout
+        project, ["-q", "-p", "no:rho-tracecanvas", "--", node_id], python=python, timeout=timeout
     )
     if result.timed_out:
         return "timeout", result.duration_s
@@ -147,7 +147,7 @@ def evaluate(name: str, project: Path, python: str, samples: int, timeout: float
     tests = discover_tests(project, python=python, timeout=timeout)
     report.collect_seconds = time.monotonic() - started
     report.collected = len(tests)
-    with tempfile.TemporaryDirectory(prefix="tracecanvas-real-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="rho-tracecanvas-real-") as tmp:
         for i, test in enumerate(evenly(tests, samples)):
             sample = check(project, python, test.node_id, Path(tmp) / str(i), timeout)
             report.samples.append(sample)
@@ -195,7 +195,7 @@ def main() -> int:
     parser.add_argument("--local", type=Path, action="append", help="Check a project on disk.")
     parser.add_argument("-n", "--samples", type=int, default=15, help="Tests to record per repo.")
     parser.add_argument(
-        "--workdir", type=Path, default=Path(tempfile.gettempdir()) / "tracecanvas-repos"
+        "--workdir", type=Path, default=Path(tempfile.gettempdir()) / "rho-tracecanvas-repos"
     )
     parser.add_argument("--python", default="3.12", help="Python version for repo virtualenvs.")
     parser.add_argument("--timeout", type=float, default=120.0)

@@ -1,4 +1,4 @@
-import type { Symbol as CodeSymbol } from "@tracecanvas/contracts";
+import type { Symbol as CodeSymbol } from "@rho-tracecanvas/contracts";
 import { useStaticIndex } from "../api/symbols";
 import { useSymbolNavigation } from "../stores/symbolNavigation";
 

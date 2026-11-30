@@ -2,8 +2,8 @@ import dataclasses
 import enum
 from decimal import Decimal
 
-from tracecanvas_agent.contracts import SnapshotRecord
-from tracecanvas_agent.serialization import SnapshotLimits, Snapshotter
+from rho_tracecanvas_agent.contracts import SnapshotRecord
+from rho_tracecanvas_agent.serialization import SnapshotLimits, Snapshotter
 
 
 def snap(value, **limits):

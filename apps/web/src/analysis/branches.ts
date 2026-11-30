@@ -1,4 +1,4 @@
-import type { TraceEvent } from "@tracecanvas/contracts";
+import type { TraceEvent } from "@rho-tracecanvas/contracts";
 import type { BranchPoint } from "../api/symbols";
 
 export interface Evidence { line: number; type: TraceEvent["type"]; }

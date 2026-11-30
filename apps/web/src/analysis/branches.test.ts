@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { TraceEvent } from "@tracecanvas/contracts";
+import type { TraceEvent } from "@rho-tracecanvas/contracts";
 import type { BranchPoint } from "../api/symbols";
 import { evidenceLines, executedLines, inferBranches } from "./branches";
 

@@ -1,5 +1,5 @@
 {
-  "name": "tracecanvas",
+  "name": "rho-tracecanvas",
   "private": true,
   "license": "MIT",
   "version": "0.1.0",
@@ -12,12 +12,12 @@
     "npm": ">=11"
   },
   "scripts": {
-    "dev": "npm run dev --workspace @tracecanvas/web",
+    "dev": "npm run dev --workspace @rho-tracecanvas/web",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present && uv run ruff check . && uv run ruff format --check .",
-    "package": "npm run build --workspace @tracecanvas/web && uv build",
-    "demo": "npm run build --workspace @tracecanvas/web && uv run tracecanvas open examples/basic_project",
+    "package": "npm run build --workspace @rho-tracecanvas/web && uv build",
+    "demo": "npm run build --workspace @rho-tracecanvas/web && uv run rho-tracecanvas open examples/basic_project",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "check": "npm run lint && npm run typecheck && npm test && uv run pytest"
   }

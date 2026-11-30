@@ -1,7 +1,7 @@
 import textwrap
 from pathlib import Path
 
-from tracecanvas_server.analysis.symbols import build_index
+from rho_tracecanvas_server.analysis.symbols import build_index
 
 
 def _write(root: Path, rel: str, text: str) -> None:

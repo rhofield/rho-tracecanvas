@@ -3,8 +3,8 @@ import textwrap
 
 import pytest
 
-from tracecanvas_server.analysis.signatures import signature
-from tracecanvas_server.analysis.symbols import index_source
+from rho_tracecanvas_server.analysis.signatures import signature
+from rho_tracecanvas_server.analysis.symbols import index_source
 
 
 def _sig(source: str) -> str | None:
