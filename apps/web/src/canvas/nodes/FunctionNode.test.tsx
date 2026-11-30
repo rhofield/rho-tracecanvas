@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FunctionNode } from "./FunctionNode";
 import type { WorkflowNode } from "../graph/projection";
+import { SymbolDocsContext } from "../../analysis/SymbolDocs";
 vi.mock("@xyflow/react", () => ({ Handle: ({ id }: { id: string }) => <span data-testid={id} />, Position: { Left: "left", Right: "right" } }));
 afterEach(cleanup);
 const workflow: WorkflowNode = { id: "work", symbolId: "sym", label: "calculate_total", invocationIds: ["a","b"], count: 2, status: "returned", hasChildren: true, eventIds: [] };
@@ -33,4 +34,21 @@ it("flags an exception and the current replay step", () => {
   const { container } = render(<FunctionNode data={{ workflow, label: workflow.label, current: true, replay: { state: "active", exception: true, reached: 1 } }} />);
   expect(screen.getByText("Exception")).toBeTruthy();
   expect(container.firstElementChild!.getAttribute("aria-current")).toBe("step");
+});
+it("describes the node with static documentation when it is available", () => {
+  const docs = { status: "exact" as const, signature: "def calculate_total(items)", docstring: "Add up the order.\n\nLonger detail.", location: "orders/pricing.py:3" };
+  render(<SymbolDocsContext.Provider value={id => id === "sym" ? docs : undefined}><FunctionNode data={{ workflow, label: workflow.label }} /></SymbolDocsContext.Provider>);
+  const tooltip = screen.getByRole("tooltip");
+  expect(tooltip.textContent).toBe("def calculate_total(items)Add up the order.orders/pricing.py:3");
+  expect(screen.getByText("calculate_total").closest("[aria-describedby]")!.getAttribute("aria-describedby")).toBe(tooltip.id);
+});
+it("notes moved and missing definitions in the hover card", () => {
+  const { rerender } = render(<SymbolDocsContext.Provider value={() => ({ status: "moved", location: "m.py:9" })}><FunctionNode data={{ workflow, label: workflow.label }} /></SymbolDocsContext.Provider>);
+  expect(screen.getByRole("tooltip").textContent).toBe("No docstring.m.py:9 · moved since recording");
+  rerender(<SymbolDocsContext.Provider value={() => ({ status: "missing", location: "m.py" })}><FunctionNode data={{ workflow, label: workflow.label }} /></SymbolDocsContext.Provider>);
+  expect(screen.getByRole("tooltip").textContent).toBe("No longer defined in the current source.m.py");
+});
+it("has no hover card without documentation", () => {
+  render(<FunctionNode data={{ workflow, label: workflow.label }} />);
+  expect(screen.queryByRole("tooltip")).toBeNull();
 });
