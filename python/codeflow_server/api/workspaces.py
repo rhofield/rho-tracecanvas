@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from codeflow_agent.contracts.models import Contract, Symbol
+from codeflow_agent.discovery import DiscoveryError, discover_tests
 from codeflow_server.analysis.branches import branches_for
 from codeflow_server.analysis.scanner import scan_workspace
 from codeflow_server.analysis.symbols import SymbolIndex
@@ -12,6 +13,7 @@ from codeflow_server.workspaces import (
     SourceUnavailable,
     Workspace,
     WorkspaceNotFound,
+    WorkspaceNotTrusted,
     WorkspaceRegistry,
     read_source,
 )
@@ -46,6 +48,64 @@ def get_workspace(workspace_id: str, request: Request) -> Workspace:
         return _registry(request).get(workspace_id)
     except WorkspaceNotFound:
         raise HTTPException(status_code=404, detail="Workspace not found") from None
+
+
+@router.post("/{workspace_id}/trust")
+def trust_workspace(workspace_id: str, request: Request) -> Workspace:
+    """Allow Codeflow to run this workspace's code (test collection and recording)."""
+    try:
+        return _registry(request).trust(workspace_id)
+    except WorkspaceNotFound:
+        raise HTTPException(status_code=404, detail="Workspace not found") from None
+
+
+def trusted_workspace(workspace_id: str, request: Request) -> Workspace:
+    try:
+        return _registry(request).get_trusted(workspace_id)
+    except WorkspaceNotFound:
+        raise HTTPException(status_code=404, detail="Workspace not found") from None
+    except WorkspaceNotTrusted:
+        raise HTTPException(
+            status_code=403, detail="Trust this workspace before running its code"
+        ) from None
+
+
+class TestEntry(Contract):
+    node_id: str
+    name: str
+    file_path: str
+    line: int | None
+    markers: list[str]
+
+
+class TestListing(Contract):
+    tests: list[TestEntry]
+
+
+@router.get("/{workspace_id}/tests")
+def list_tests(workspace_id: str, request: Request, refresh: bool = False) -> TestListing:
+    """Collect the workspace's pytest tests. Collection imports test modules, so it needs trust."""
+    workspace = trusted_workspace(workspace_id, request)
+    cache: dict[str, TestListing] = request.app.state.test_listings
+    if refresh or workspace.id not in cache:
+        try:
+            found = discover_tests(Path(workspace.root), python=workspace.python)
+        except DiscoveryError as exc:
+            tail = "\n".join(exc.output.strip().splitlines()[-30:])
+            raise HTTPException(status_code=422, detail=f"{exc}\n{tail}".strip()) from None
+        cache[workspace.id] = TestListing(
+            tests=[
+                TestEntry(
+                    node_id=t.node_id,
+                    name=t.name,
+                    file_path=t.file_path,
+                    line=t.line,
+                    markers=list(t.markers),
+                )
+                for t in found
+            ]
+        )
+    return cache[workspace.id]
 
 
 @router.get("/{workspace_id}/source")
