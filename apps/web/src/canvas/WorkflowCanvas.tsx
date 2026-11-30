@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, Position, MarkerType } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ExecutionOrderEdge, type ExecutionFlowEdge } from "./edges/ExecutionOrderEdge";
@@ -20,6 +20,8 @@ export interface WorkflowCanvasProps {
 }
 
 const edgeTypes = { "execution-order": ExecutionOrderEdge };
+/** Past this many nodes only what is in view is rendered and edge labels are dropped. */
+export const LARGE_GRAPH_NODES = 100;
 const nodeTypes = { function: FunctionNode };
 
 /** Read-only rendering boundary; domain graphs stay independent of React Flow. */
@@ -37,27 +39,42 @@ export function WorkflowCanvas({ graph, recordingId, replay, onNodeClick, onNode
     return () => { active = false; };
   }, [graph, recordingId, layoutKey, positionCache]);
   const positions = layout?.key === layoutKey ? layout.positions : undefined;
-  const nodes = useMemo<FunctionFlowNode[]>(() => graph.nodes.map(node => ({
-    id: node.id, type: "function", width: WORKFLOW_NODE_WIDTH, height: WORKFLOW_NODE_HEIGHT,
-    data: { label: node.label, workflow: node, replay: replay?.nodes.get(node.id), current: replay?.currentNodeId === node.id },
-    position: positions?.get(node.id) ?? { x: 0, y: 0 },
-    selected: selection.scope === graph.rootInvocationId && selection.nodes.has(node.id),
-    sourcePosition: Position.Right,
-    targetPosition: Position.Left,
-  })), [graph, positions, selection, replay]);
+  const large = graph.nodes.length > LARGE_GRAPH_NODES;
+  // Reuse unchanged node objects so a replay step re-renders only the nodes whose state moved.
+  const previousNodes = useRef(new Map<string, FunctionFlowNode>());
+  const nodes = useMemo<FunctionFlowNode[]>(() => {
+    const reused = new Map<string, FunctionFlowNode>();
+    const result = graph.nodes.map(node => {
+      const next: FunctionFlowNode = {
+        id: node.id, type: "function", width: WORKFLOW_NODE_WIDTH, height: WORKFLOW_NODE_HEIGHT,
+        data: { label: node.label, workflow: node, replay: replay?.nodes.get(node.id), current: replay?.currentNodeId === node.id },
+        position: positions?.get(node.id) ?? { x: 0, y: 0 },
+        selected: selection.scope === graph.rootInvocationId && selection.nodes.has(node.id),
+        sourcePosition: Position.Right,
+        targetPosition: Position.Left,
+      };
+      const before = previousNodes.current.get(node.id);
+      const kept = before && sameNode(before, next) ? before : next;
+      reused.set(node.id, kept);
+      return kept;
+    });
+    previousNodes.current = reused;
+    return result;
+  }, [graph, positions, selection, replay]);
   const edges = useMemo<ExecutionFlowEdge[]>(() => graph.edges.map(edge => ({
     id: edge.id, type: "execution-order",
     data: { workflow: edge, traversed: replay?.traversedEdgeIds.has(edge.id), latest: replay?.latestEdgeId === edge.id },
     animated: replay?.latestEdgeId === edge.id, sourceHandle: "execution-out", targetHandle: "execution-in", source: edge.source, target: edge.target,
-    label: "next", markerEnd: { type: MarkerType.ArrowClosed },
+    label: large ? undefined : "next", markerEnd: { type: MarkerType.ArrowClosed },
     ariaLabel: `Execution order: ${edge.source} to ${edge.target}`,
     selected: selection.scope === graph.rootInvocationId && selection.edges.has(edge.id),
-  })), [graph, selection, replay]);
+  })), [graph, selection, replay, large]);
   if (!graph.nodes.length) return <p>No recorded child calls in this scope.</p>;
   if (layout?.key === layoutKey && layout.error) return <p role="alert">Unable to arrange workflow: {layout.error}</p>;
   if (!positions) return <p role="status">Arranging workflow…</p>;
   return <div className="h-full min-h-80 w-full" aria-label="Execution workflow">
     <ReactFlow key={`${recordingId}:${graph.rootInvocationId}`} nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView
+      onlyRenderVisibleElements={large} minZoom={large ? 0.05 : 0.5}
       nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
       panOnDrag panOnScroll={false} zoomOnScroll zoomOnPinch zoomOnDoubleClick={false}
       onSelectionChange={({ nodes: selected }) => onNodeSelect?.(selected[0]?.data.workflow as WorkflowNode | undefined)}
@@ -88,4 +105,13 @@ function selectedIds(previous: Set<string>, changes: Iterable<{ type: string; id
     }
   }
   return selected;
+}
+
+function sameReplay(a: FunctionFlowNode["data"]["replay"], b: FunctionFlowNode["data"]["replay"]) {
+  return a === b || (a !== undefined && b !== undefined && a.state === b.state && a.exception === b.exception && a.reached === b.reached);
+}
+
+function sameNode(a: FunctionFlowNode, b: FunctionFlowNode) {
+  return a.data.workflow === b.data.workflow && a.data.current === b.data.current && sameReplay(a.data.replay, b.data.replay)
+    && a.selected === b.selected && a.position.x === b.position.x && a.position.y === b.position.y;
 }
