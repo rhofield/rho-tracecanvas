@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from codeflow_agent.contracts.models import Contract, Symbol
+from codeflow_server.analysis.branches import branches_for
 from codeflow_server.analysis.scanner import scan_workspace
 from codeflow_server.analysis.symbols import SymbolIndex
 from codeflow_server.workspaces import (
@@ -138,3 +139,43 @@ def navigate_symbol(
         callers=refs(index.callers_of(symbol), "caller_id"),
         callees=refs(index.callees_of(symbol), "callee_id"),
     )
+
+
+class BranchArmEntry(Contract):
+    label: str
+    start_line: int | None
+    end_line: int | None
+
+
+class BranchPointEntry(Contract):
+    id: str
+    symbol_id: str
+    kind: str
+    line: int
+    arms: list[BranchArmEntry]
+
+
+@router.get("/{workspace_id}/branches")
+def list_branches(
+    workspace_id: str, request: Request, symbol: str = Query(...)
+) -> list[BranchPointEntry]:
+    """Prototype: conditional branch points inside one symbol, from its current source."""
+    index = _symbol_index(workspace_id, request)
+    target = index.get(symbol)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Symbol not found in the current source")
+    try:
+        source = read_source(_registry(request).get(workspace_id), target.file_path).content
+        points = branches_for(index, source, symbol)
+    except (SourceUnavailable, SyntaxError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    return [
+        BranchPointEntry(
+            id=p.id,
+            symbol_id=p.symbol_id,
+            kind=p.kind,
+            line=p.line,
+            arms=[BranchArmEntry(**vars(a)) for a in p.arms],
+        )
+        for p in points
+    ]

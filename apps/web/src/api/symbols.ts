@@ -42,3 +42,23 @@ export function useSymbolNavigation(workspaceId: string | undefined, symbolId: s
     retry: false,
   });
 }
+
+export interface BranchArm { label: string; startLine: number | null; endLine: number | null; }
+export interface BranchPoint { id: string; symbolId: string; kind: string; line: number; arms: BranchArm[]; }
+
+export async function fetchBranches(workspaceId: string, symbolId: string): Promise<BranchPoint[]> {
+  const response = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/branches?symbol=${encodeURIComponent(symbolId)}`);
+  if (!response.ok) throw new Error(`Failed to index branches (${response.status}).`);
+  return response.json();
+}
+
+/** Prototype: static branch points inside one symbol. */
+export function useBranches(workspaceId: string | undefined, symbolId: string | undefined) {
+  return useQuery({
+    queryKey: ["branches", workspaceId, symbolId],
+    queryFn: () => fetchBranches(workspaceId!, symbolId!),
+    enabled: Boolean(workspaceId && symbolId),
+    staleTime: 30_000,
+    retry: false,
+  });
+}

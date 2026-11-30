@@ -4,6 +4,7 @@ import { useInspectionStore } from "../stores/inspection";
 import { ArgumentChanges } from "./ArgumentChanges";
 import { ExceptionView } from "./ExceptionView";
 import { InvocationSelector } from "./InvocationSelector";
+import { BranchesView } from "./BranchesView";
 import { DefinitionView } from "./DefinitionView";
 import { durationNs, formatDuration } from "./format";
 import { SnapshotView } from "./SnapshotView";
@@ -71,6 +72,9 @@ export function NodeInspector() {
     {invocation.status !== "running" && invocation.status !== "incomplete" && <Section title="Changed arguments">
       <ArgumentChanges source={source} beforeId={invocation.inputSnapshotId} afterId={afterId} />
     </Section>}
+    <Section title="Branches (prototype)">
+      <BranchesView workspaceId={workspaceId} symbol={entry.symbol} events={entry.events} />
+    </Section>
     <Section title="Source">
       <SourceViewer workspaceId={workspaceId} symbol={entry.symbol} markLine={exitEvent(entry)?.line} />
     </Section>
