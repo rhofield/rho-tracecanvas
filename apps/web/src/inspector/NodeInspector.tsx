@@ -4,6 +4,7 @@ import { useInspectionStore } from "../stores/inspection";
 import { ArgumentChanges } from "./ArgumentChanges";
 import { ExceptionView } from "./ExceptionView";
 import { InvocationSelector } from "./InvocationSelector";
+import { DefinitionView } from "./DefinitionView";
 import { durationNs, formatDuration } from "./format";
 import { SnapshotView } from "./SnapshotView";
 import { SourceViewer } from "./SourceViewer";
@@ -52,6 +53,9 @@ export function NodeInspector() {
       </dl>
     </header>
     <div key={selectedId} className="contents">
+    <Section title="Definition">
+      <DefinitionView workspaceId={workspaceId} symbol={entry.symbol} />
+    </Section>
     <Section title="Input">
       <SnapshotView source={source} id={invocation.inputSnapshotId} empty="Arguments were not captured." />
     </Section>
