@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from codeflow_server import __version__
+from codeflow_server.analysis.cache import IndexCache
 from codeflow_server.api import workspaces
 from codeflow_server.workspaces import WorkspaceRegistry
 
@@ -23,6 +24,7 @@ def web_dist_dir() -> Path:
 def create_app(registry: WorkspaceRegistry | None = None, web_dist: Path | None = None) -> FastAPI:
     app = FastAPI(title="Codeflow", version=__version__)
     app.state.workspaces = registry or WorkspaceRegistry()
+    app.state.symbol_indexes = IndexCache()
 
     @app.get("/api/health")
     def health() -> dict[str, str]:

@@ -84,3 +84,22 @@ def test_lists_workspace_source_files(client: TestClient, tmp_path: Path) -> Non
     assert [f["path"] for f in files] == ["pkg/mod.py"]
     assert files[0]["size"] == 6
     assert client.get("/api/workspaces/nope/files").status_code == 404
+
+
+def test_lists_workspace_symbols_and_refreshes_on_change(
+    client: TestClient, tmp_path: Path
+) -> None:
+    repo = tmp_path / "sym_repo"
+    repo.mkdir()
+    (repo / "mod.py").write_text("def first():\n    pass\n")
+    (repo / "bad.py").write_text("def (:\n")
+    workspace = client.post("/api/workspaces", json={"path": str(repo)}).json()
+    url = f"/api/workspaces/{workspace['id']}/symbols"
+
+    listing = client.get(url).json()
+    assert {s["qualifiedName"] for s in listing["symbols"]} == {"<module>", "first"}
+    assert listing["symbols"][1]["filePath"] == "mod.py"
+    assert listing["failures"][0]["path"] == "bad.py"
+
+    (repo / "mod.py").write_text("def first():\n    pass\n\n\ndef second():\n    pass\n")
+    assert "second" in {s["qualifiedName"] for s in client.get(url).json()["symbols"]}

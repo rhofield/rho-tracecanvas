@@ -3,7 +3,9 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from codeflow_agent.contracts.models import Symbol
 from codeflow_server.analysis.scanner import scan_workspace
+from codeflow_server.analysis.symbols import SymbolIndex
 from codeflow_server.workspaces import (
     SourceFile,
     SourceUnavailable,
@@ -70,3 +72,32 @@ def list_source_files(workspace_id: str, request: Request) -> list[SourceFileEnt
     except WorkspaceNotFound:
         raise HTTPException(status_code=404, detail="Workspace not found") from None
     return [SourceFileEntry(**vars(f)) for f in scan_workspace(Path(workspace.root))]
+
+
+class ParseFailureEntry(BaseModel):
+    path: str
+    message: str
+    line: int | None = None
+
+
+class SymbolListing(BaseModel):
+    symbols: list[Symbol]
+    failures: list[ParseFailureEntry]
+
+
+def _symbol_index(workspace_id: str, request: Request) -> SymbolIndex:
+    try:
+        workspace = _registry(request).get(workspace_id)
+    except WorkspaceNotFound:
+        raise HTTPException(status_code=404, detail="Workspace not found") from None
+    return request.app.state.symbol_indexes.get(workspace.id, Path(workspace.root))
+
+
+@router.get("/{workspace_id}/symbols")
+def list_symbols(workspace_id: str, request: Request) -> SymbolListing:
+    """Definitions found by parsing project source; cached until a file changes."""
+    index = _symbol_index(workspace_id, request)
+    return SymbolListing(
+        symbols=list(index.symbols()),
+        failures=[ParseFailureEntry(**vars(f)) for f in index.failures],
+    )
