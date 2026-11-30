@@ -22,7 +22,7 @@ npm install
 uv sync
 ```
 
-Run the Python tests with `uv run pytest` and the JavaScript checks with `npm test`.
+Run everything CI runs (ESLint, Ruff, type checks, Vitest and pytest) with `npm run check`, or pieces of it with `npm run lint`, `npm test` and `uv run pytest`. Format Python with `uv run ruff format .`.
 
 Start the frontend dev server with `npm run dev` (it proxies `/api` to the local server on port 7420).
 

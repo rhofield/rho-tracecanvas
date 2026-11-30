@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter
 
@@ -55,7 +55,7 @@ class SnapshotRecord(Contract):
 
 
 TraceRecord = Annotated[
-    Union[SymbolRecord, InvocationRecord, EventRecord, SnapshotRecord],
+    SymbolRecord | InvocationRecord | EventRecord | SnapshotRecord,
     Field(discriminator="kind"),
 ]
 
