@@ -1,0 +1,244 @@
+"""``sys.settrace`` recorder for synchronous project-level calls.
+
+Each call to a function in a project source file becomes an ``Invocation``
+whose parent is the nearest enclosing *recorded* invocation, so calls made
+through excluded code (stdlib callbacks, third-party wrappers) still attach to
+the project caller.
+
+Scope (plan section 7.3): one thread, synchronous calls. Generators and
+coroutines are recorded once, marked ``incomplete`` with an ``unsupported``
+reason, and their bodies are not traced.
+"""
+
+from __future__ import annotations
+
+import inspect
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from types import CodeType, FrameType
+from typing import Any
+
+from codeflow_agent.contracts import (
+    EventRecord,
+    Invocation,
+    InvocationRecord,
+    InvocationStatus,
+    Symbol,
+    SymbolKind,
+    SymbolRecord,
+    TraceEvent,
+    TraceEventType,
+    TraceRecord,
+)
+from codeflow_agent.tracing.source_filter import SourceFilter
+
+WORKING_TREE_REVISION = "working-tree"
+
+_SUSPENDABLE = {
+    inspect.CO_GENERATOR: "generator",
+    inspect.CO_COROUTINE: "coroutine",
+    inspect.CO_ASYNC_GENERATOR: "async_generator",
+    inspect.CO_ITERABLE_COROUTINE: "coroutine",
+}
+
+
+def _now() -> str:
+    return str(time.time_ns())
+
+
+@dataclass
+class _Active:
+    """An invocation in progress. Turned into a frozen ``Invocation`` when it ends."""
+
+    id: str
+    symbol_id: str
+    parent_id: str | None
+    frame: FrameType
+    start_ns: str
+    fields: dict[str, Any] = field(default_factory=dict)
+
+
+class Recorder:
+    """Records project-level calls of the current thread between ``start`` and ``stop``."""
+
+    def __init__(
+        self, run_id: str, source_filter: SourceFilter, revision_id: str = WORKING_TREE_REVISION
+    ) -> None:
+        self.run_id = run_id
+        self.source_filter = source_filter
+        self.revision_id = revision_id
+        self.records: list[TraceRecord] = []
+        self.thread_id = str(threading.get_ident())
+        self._symbols: dict[CodeType, str] = {}
+        self._stack: list[_Active] = []
+        self._suspendables: dict[int, FrameType] = {}
+        self._sequence = 0
+        self._invocations = 0
+        self._previous_trace: Any = None
+        self._active = False
+
+    # -- lifecycle ---------------------------------------------------------
+
+    def start(self) -> None:
+        if self._active:
+            raise RuntimeError("Recorder already started")
+        self._previous_trace = sys.gettrace()
+        self._active = True
+        sys.settrace(self._trace_call)
+
+    def stop(self) -> None:
+        if not self._active:
+            return
+        sys.settrace(self._previous_trace)
+        self._active = False
+        self._suspendables.clear()
+        # Anything still open never returned while we were watching.
+        while self._stack:
+            self._finish(self._stack.pop(), "incomplete")
+
+    def __enter__(self) -> Recorder:
+        self.start()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.stop()
+
+    # -- record helpers ----------------------------------------------------
+
+    def _emit_event(
+        self,
+        type_: TraceEventType,
+        active: _Active,
+        *,
+        line: int | None = None,
+        snapshot_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        self._sequence += 1
+        self.records.append(
+            EventRecord(
+                event=TraceEvent(
+                    id=f"evt-{self._sequence}",
+                    run_id=self.run_id,
+                    sequence=self._sequence,
+                    timestamp_ns=_now(),
+                    type=type_,
+                    invocation_id=active.id,
+                    symbol_id=active.symbol_id,
+                    parent_invocation_id=active.parent_id,
+                    line=line,
+                    snapshot_id=snapshot_id,
+                    metadata=metadata,
+                )
+            )
+        )
+
+    def _finish(self, active: _Active, status: InvocationStatus) -> None:
+        self.records.append(
+            InvocationRecord(
+                invocation=Invocation(
+                    id=active.id,
+                    run_id=self.run_id,
+                    symbol_id=active.symbol_id,
+                    parent_invocation_id=active.parent_id,
+                    start_time_ns=active.start_ns,
+                    end_time_ns=_now(),
+                    status=status,
+                    thread_id=self.thread_id,
+                    **active.fields,
+                )
+            )
+        )
+
+    def _symbol_id(self, code: CodeType) -> str:
+        symbol_id = self._symbols.get(code)
+        if symbol_id is not None:
+            return symbol_id
+        path = self.source_filter.relative_path(code.co_filename)
+        qualname = code.co_qualname
+        symbol_id = f"py:{path}::{qualname}"
+        if "<" in qualname:  # lambdas and comprehensions are not unique by name
+            symbol_id += f"@{code.co_firstlineno}"
+        lines = [ln for _, _, ln in code.co_lines() if ln is not None]
+        self.records.append(
+            SymbolRecord(
+                symbol=Symbol(
+                    id=symbol_id,
+                    revision_id=self.revision_id,
+                    language="python",
+                    name=code.co_name,
+                    qualified_name=qualname,
+                    kind=_kind(code),
+                    file_path=path,
+                    start_line=code.co_firstlineno,
+                    end_line=max(lines, default=code.co_firstlineno),
+                )
+            )
+        )
+        self._symbols[code] = symbol_id
+        return symbol_id
+
+    # -- trace callbacks ---------------------------------------------------
+
+    def _trace_call(self, frame: FrameType, event: str, arg: Any) -> Any:
+        if event != "call" or not self.source_filter.includes(frame.f_code.co_filename):
+            return None
+        code = frame.f_code
+        unsupported = next(
+            (name for flag, name in _SUSPENDABLE.items() if code.co_flags & flag), None
+        )
+        if unsupported is not None:
+            self._record_unsupported(frame, unsupported)
+            return None
+        self._invocations += 1
+        active = _Active(
+            id=f"inv-{self._invocations}",
+            symbol_id=self._symbol_id(code),
+            parent_id=self._stack[-1].id if self._stack else None,
+            frame=frame,
+            start_ns=_now(),
+        )
+        self._stack.append(active)
+        self._emit_event("call", active, line=code.co_firstlineno)
+        return self._trace_local
+
+    def _trace_local(self, frame: FrameType, event: str, arg: Any) -> Any:
+        if event == "return":
+            active = self._pop(frame)
+            if active is not None:
+                self._emit_event("return", active, line=frame.f_lineno)
+                self._finish(active, "returned")
+            return None
+        return self._trace_local
+
+    def _pop(self, frame: FrameType) -> _Active | None:
+        if not self._stack or self._stack[-1].frame is not frame:
+            return None
+        return self._stack.pop()
+
+    def _record_unsupported(self, frame: FrameType, kind: str) -> None:
+        # Resumptions of the same generator fire "call" again; record it once.
+        if id(frame) in self._suspendables:
+            return
+        self._suspendables[id(frame)] = frame  # keeps the id from being reused
+        self._invocations += 1
+        active = _Active(
+            id=f"inv-{self._invocations}",
+            symbol_id=self._symbol_id(frame.f_code),
+            parent_id=self._stack[-1].id if self._stack else None,
+            frame=frame,
+            start_ns=_now(),
+        )
+        self._emit_event("call", active, metadata={"unsupported": kind})
+        self._finish(active, "incomplete")
+
+
+def _kind(code: CodeType) -> SymbolKind:
+    if code.co_name == "<module>":
+        return "module"
+    parts = code.co_qualname.split(".")
+    if len(parts) > 1 and parts[-2] != "<locals>" and code.co_argcount > 0:
+        return "method"
+    return "function"
