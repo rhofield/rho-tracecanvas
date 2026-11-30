@@ -1,4 +1,4 @@
-import type { Invocation, TraceEvent, TraceLine } from "@tracecanvas/contracts";
+import type { Invocation, TraceEvent, TraceLine } from "@rho-tracecanvas/contracts";
 import { buildInvocationTree } from "../canvas/graph/invocationTree";
 
 export type EventSpec = [type: TraceEvent["type"], invocationId: string];

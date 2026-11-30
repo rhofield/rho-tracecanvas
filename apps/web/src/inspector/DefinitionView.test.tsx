@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Symbol as CodeSymbol } from "@tracecanvas/contracts";
+import type { Symbol as CodeSymbol } from "@rho-tracecanvas/contracts";
 import { useSymbolNavigation } from "../stores/symbolNavigation";
 import { DefinitionView } from "./DefinitionView";
 

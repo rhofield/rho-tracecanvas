@@ -1,6 +1,6 @@
 import textwrap
 
-from tracecanvas_server.analysis.branches import index_branches
+from rho_tracecanvas_server.analysis.branches import index_branches
 
 SOURCE = textwrap.dedent(
     """\

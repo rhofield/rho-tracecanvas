@@ -10,7 +10,7 @@ import types
 import pydantic
 import pytest
 
-from tracecanvas_agent.serialization import SnapshotLimits, Snapshotter
+from rho_tracecanvas_agent.serialization import SnapshotLimits, Snapshotter
 
 
 def snap(value, **limits):

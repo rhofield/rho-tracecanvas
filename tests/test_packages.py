@@ -1,6 +1,6 @@
-import tracecanvas_agent
-import tracecanvas_server
+import rho_tracecanvas_agent
+import rho_tracecanvas_server
 
 
 def test_packages_importable() -> None:
-    assert tracecanvas_agent.__version__ == tracecanvas_server.__version__
+    assert rho_tracecanvas_agent.__version__ == rho_tracecanvas_server.__version__

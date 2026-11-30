@@ -3,7 +3,7 @@
 import itertools
 import sys
 
-from tracecanvas_agent.contracts import SnapshotRecord
+from rho_tracecanvas_agent.contracts import SnapshotRecord
 
 
 def _snaps(t):

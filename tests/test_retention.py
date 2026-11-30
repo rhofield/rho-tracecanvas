@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from tracecanvas_server.app import create_app
-from tracecanvas_server.storage.retention import RetentionPolicy, apply_retention
-from tracecanvas_server.storage.runs import RunRecord, RunStore
+from rho_tracecanvas_server.app import create_app
+from rho_tracecanvas_server.storage.retention import RetentionPolicy, apply_retention
+from rho_tracecanvas_server.storage.runs import RunRecord, RunStore
 
 DAY = 86400.0
 NOW = 100 * DAY

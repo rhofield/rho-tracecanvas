@@ -1,4 +1,4 @@
-import type { SourceRecord, TraceLine } from "@tracecanvas/contracts";
+import type { SourceRecord, TraceLine } from "@rho-tracecanvas/contracts";
 import { validateTraceLine as validate } from "../api/traceSchema";
 import { buildInvocationTree } from "./graph/invocationTree";
 import { snapshotLineId, TraceSnapshotSource } from "../inspector/snapshots";

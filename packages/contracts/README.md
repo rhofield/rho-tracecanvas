@@ -1,8 +1,8 @@
-# @tracecanvas/contracts
+# @rho-tracecanvas/contracts
 
 Versioned trace contracts (schema version in `generated/trace.ts` as `SCHEMA_VERSION`).
 
-**Source of truth:** the Pydantic models in `python/tracecanvas_agent/contracts/`. From them:
+**Source of truth:** the Pydantic models in `python/rho_tracecanvas_agent/contracts/`. From them:
 
 - `schemas/trace.v1.schema.json` — JSON Schema for one line of a JSONL trace file
 - `generated/trace.ts` — TypeScript types generated from that schema
@@ -10,7 +10,7 @@ Versioned trace contracts (schema version in `generated/trace.ts` as `SCHEMA_VER
 After changing a model, regenerate both and commit the result:
 
 ```bash
-npm run generate --workspace @tracecanvas/contracts
+npm run generate --workspace @rho-tracecanvas/contracts
 ```
 
 `npm test` and `uv run pytest` fail if either file is stale.

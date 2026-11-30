@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from tracecanvas_agent import recording
-from tracecanvas_agent.contracts import SourceRecord, read_trace
-from tracecanvas_agent.runner import run_test
+from rho_tracecanvas_agent import recording
+from rho_tracecanvas_agent.contracts import SourceRecord, read_trace
+from rho_tracecanvas_agent.runner import run_test
 
 SOURCE = "def add(a, b):\n    return a + b\n"
 

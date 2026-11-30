@@ -1,16 +1,16 @@
 {
-  "name": "@tracecanvas/contracts",
+  "name": "@rho-tracecanvas/contracts",
   "private": true,
   "license": "MIT",
   "version": "1.0.0",
   "type": "module",
-  "description": "TraceCanvas trace contracts. Generated from python/tracecanvas_agent/contracts; do not edit generated files.",
+  "description": "TraceCanvas trace contracts. Generated from python/rho_tracecanvas_agent/contracts; do not edit generated files.",
   "exports": {
     ".": "./generated/trace.ts",
     "./schemas/*": "./schemas/*"
   },
   "scripts": {
-    "generate": "uv run python -m tracecanvas_agent.contracts.export_schema schemas && node scripts/generate-ts.mjs",
+    "generate": "uv run python -m rho_tracecanvas_agent.contracts.export_schema schemas && node scripts/generate-ts.mjs",
     "check": "node scripts/generate-ts.mjs --check",
     "test": "npm run check"
   },

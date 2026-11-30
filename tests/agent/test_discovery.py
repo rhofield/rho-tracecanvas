@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from tracecanvas_agent.discovery import DiscoveryError, discover_tests
+from rho_tracecanvas_agent.discovery import DiscoveryError, discover_tests
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "basic_project"
 

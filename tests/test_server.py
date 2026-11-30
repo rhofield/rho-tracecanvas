@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from tracecanvas_server.app import create_app
-from tracecanvas_server.cli import build_parser, main
+from rho_tracecanvas_server.app import create_app
+from rho_tracecanvas_server.cli import build_parser, main
 
 
 @pytest.fixture

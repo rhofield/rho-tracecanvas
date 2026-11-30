@@ -1,4 +1,4 @@
-from tracecanvas_agent.contracts import SnapshotRecord
+from rho_tracecanvas_agent.contracts import SnapshotRecord
 
 
 def _snapshots(t):

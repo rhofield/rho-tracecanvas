@@ -64,15 +64,15 @@ benchmarked values.
   timeout (default 300 s) sends Ctrl-C to pytest and its child processes, then kills them
   after 5 s; a partial trace is kept when pytest manages to write one.
 - **The project's interpreter needs `pytest` and `pydantic>=2.7`.** TraceCanvas uses `.venv`,
-  `venv` or `env` in the project folder, or `TRACECANVAS_PYTHON`, else its own Python. Other
+  `venv` or `env` in the project folder, or `RHO_TRACECANVAS_PYTHON`, else its own Python. Other
   environment managers (conda, Poetry or Hatch environments outside the folder, tox) need
-  `TRACECANVAS_PYTHON`. pydantic is loaded into the project's process and can conflict with a
+  `RHO_TRACECANVAS_PYTHON`. pydantic is loaded into the project's process and can conflict with a
   project that pins pydantic 1.
 - Discovery results are cached until you press refresh in the Tests tab.
 
 ## Storage and the server
 
-- Recordings live in `~/.tracecanvas/runs` (`TRACECANVAS_HOME` moves them) as plain files. By
+- Recordings live in `~/.rho-tracecanvas/runs` (`RHO_TRACECANVAS_HOME` moves them) as plain files. By
   default TraceCanvas keeps the last 50 runs per workspace, for up to 30 days and 1 GB in
   total (`--keep-runs`, `--max-age-days`, `--max-history-mb`).
 - Open workspaces and trust decisions last for one server process; history persists.

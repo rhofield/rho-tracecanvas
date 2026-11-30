@@ -1,4 +1,4 @@
-import type { Symbol as CodeSymbol } from "@tracecanvas/contracts";
+import type { Symbol as CodeSymbol } from "@rho-tracecanvas/contracts";
 
 /**
  * How a recorded symbol relates to the current static definition.

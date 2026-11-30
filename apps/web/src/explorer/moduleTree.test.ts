@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { Symbol as CodeSymbol } from "@tracecanvas/contracts";
+import type { Symbol as CodeSymbol } from "@rho-tracecanvas/contracts";
 import { buildModuleTree, isTestSymbol, type DirEntry, type FileEntry } from "./moduleTree";
 
 const sym = (filePath: string, qualifiedName: string, kind: CodeSymbol["kind"], startLine: number, parent?: string): CodeSymbol => ({

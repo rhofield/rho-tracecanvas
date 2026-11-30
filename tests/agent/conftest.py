@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from tracecanvas_agent.contracts import EventRecord, InvocationRecord, SymbolRecord
-from tracecanvas_agent.tracing.recorder import Recorder
-from tracecanvas_agent.tracing.source_filter import SourceFilter
+from rho_tracecanvas_agent.contracts import EventRecord, InvocationRecord, SymbolRecord
+from rho_tracecanvas_agent.tracing.recorder import Recorder
+from rho_tracecanvas_agent.tracing.source_filter import SourceFilter
 
 _counter = itertools.count()
 

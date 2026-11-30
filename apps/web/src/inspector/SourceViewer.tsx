@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import type { Symbol as CodeSymbol } from "@tracecanvas/contracts";
+import type { Symbol as CodeSymbol } from "@rho-tracecanvas/contracts";
 import { useSource } from "../api/source";
 import { useStaleness } from "../analysis/staleness";
 import { useInspectionStore } from "../stores/inspection";

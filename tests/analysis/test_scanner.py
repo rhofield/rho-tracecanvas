@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from tracecanvas_server.analysis.scanner import content_hash, scan_workspace
+from rho_tracecanvas_server.analysis.scanner import content_hash, scan_workspace
 
 
 def _write(root: Path, rel: str, text: str = "x = 1\n") -> None:

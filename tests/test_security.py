@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from tracecanvas_server.app import create_app
-from tracecanvas_server.security import SessionSecurity
+from rho_tracecanvas_server.app import create_app
+from rho_tracecanvas_server.security import SessionSecurity
 
 TOKEN = "t0ken-for-tests"
 SEC = SessionSecurity(TOKEN, "127.0.0.1", 7420)
@@ -98,9 +98,9 @@ def test_wildcard_bind_skips_host_check_but_keeps_token(tmp_path: Path) -> None:
 
 
 def test_launch_uses_env_token_or_random(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRACECANVAS_TOKEN", "fixed")
+    monkeypatch.setenv("RHO_TRACECANVAS_TOKEN", "fixed")
     assert SessionSecurity.for_launch("127.0.0.1", 1).token == "fixed"
-    monkeypatch.delenv("TRACECANVAS_TOKEN")
+    monkeypatch.delenv("RHO_TRACECANVAS_TOKEN")
     a, b = SessionSecurity.for_launch("127.0.0.1", 1), SessionSecurity.for_launch("127.0.0.1", 1)
     assert a.token != b.token and len(a.token) >= 32
     assert a.launch_url() == f"http://127.0.0.1:1/?token={a.token}"

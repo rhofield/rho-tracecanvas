@@ -23,7 +23,7 @@ Useful commands:
 | --- | --- |
 | `npm run demo` | Build the UI and open the bundled example project |
 | `npm run dev` | Frontend dev server (proxies `/api` to port 7420) |
-| `uv run tracecanvas open .` | Run the local server on a folder |
+| `uv run rho-tracecanvas open .` | Run the local server on a folder |
 | `npm run check` | Everything CI runs: ESLint, Ruff, type checks, Vitest, pytest |
 | `uv run ruff format .` | Format Python |
 

@@ -1,4 +1,4 @@
-import type { SnapshotRecord, ValueSnapshot } from "@tracecanvas/contracts";
+import type { SnapshotRecord, ValueSnapshot } from "@rho-tracecanvas/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { validateTraceLine as validate } from "../api/traceSchema";
 
