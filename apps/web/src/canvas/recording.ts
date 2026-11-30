@@ -19,8 +19,12 @@ export function parseRecording(text: string) {
   const header = lines[0];
   if (!header) throw new Error("Recording is empty.");
   if (header.kind !== "header") throw new Error("Recording must start with a trace header.");
-  if (header.schemaVersion !== "1.0.0") throw new Error(`Unsupported trace version: ${header.schemaVersion}`);
+  if (header.schemaVersion.split(".")[0] !== "1") throw new Error(`Unsupported trace version: ${header.schemaVersion}`);
   if (lines.slice(1).some(line => line.kind === "header")) throw new Error("Recording contains multiple headers.");
+  for (const line of lines) {
+    const runId = line.kind === "invocation" ? line.invocation.runId : line.kind === "event" ? line.event.runId : undefined;
+    if (runId !== undefined && runId !== header.run.id) throw new Error("Recording contains records from a different run.");
+  }
   return { run: header.run, tree: buildInvocationTree(lines) };
 }
 
