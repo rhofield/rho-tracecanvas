@@ -1,4 +1,4 @@
-"""Configurable secret redaction for snapshots (plan sections 7.4 and 13).
+"""Configurable secret redaction for snapshots.
 
 Two kinds of rule, both regular expressions matched with ``re.search``:
 

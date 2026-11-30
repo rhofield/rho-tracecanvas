@@ -1,4 +1,4 @@
-"""Post-call argument snapshots reveal in-place mutation (plan 7.4)."""
+"""Post-call argument snapshots reveal in-place mutation."""
 
 from codeflow_agent.contracts import SnapshotRecord
 
