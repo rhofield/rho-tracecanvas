@@ -14,6 +14,7 @@
     "dev": "npm run dev --workspace @codeflow/web",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present"
+    "lint": "npm run lint --workspaces --if-present",
+    "demo": "npm run build --workspace @codeflow/web && uv run codeflow open examples/basic_project"
   }
 }
