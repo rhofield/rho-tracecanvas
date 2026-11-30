@@ -3,6 +3,7 @@ import { useWorkspaces } from "./api/workspaces";
 import { useLayoutStore } from "./stores/layout";
 import { NodeInspector } from "./inspector/NodeInspector";
 import { SymbolDocsProvider } from "./analysis/SymbolDocs";
+import { SymbolBrowser } from "./inspector/SymbolBrowser";
 
 function Panel({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
@@ -22,11 +23,12 @@ function WorkspaceSummary() {
   const workspace = data[0];
   if (!workspace) return <p>No workspace open.</p>;
   return (
-    <div>
+    <div className="flex flex-col gap-3">
       <p className="font-medium text-zinc-100">{workspace.name}</p>
       <p className="truncate text-xs text-zinc-500" title={workspace.root}>
         {workspace.root}
       </p>
+      <SymbolBrowser workspaceId={workspace.id} />
     </div>
   );
 }
