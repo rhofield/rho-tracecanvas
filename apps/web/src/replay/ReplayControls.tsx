@@ -1,0 +1,27 @@
+import type { ExecutionRun } from "@codeflow/contracts";
+import { atEnd } from "./reducer";
+import type { ReplayDispatch, ReplayState } from "./useReplay";
+
+const button = "rounded px-2 py-1 text-sm hover:bg-zinc-800 disabled:opacity-40 disabled:hover:bg-transparent";
+
+/** Playback controls; every action only moves the cursor over recorded events. */
+export function ReplayControls({ state, dispatch, run }: { state: ReplayState; dispatch: ReplayDispatch; run: ExecutionRun }) {
+  const total = state.timeline.events.length;
+  const end = atEnd(state);
+  const last = state.execution.lastEvent;
+  return <div role="toolbar" aria-label="Replay controls" className="flex flex-wrap items-center gap-1 text-zinc-200">
+    <button type="button" className={button} onClick={() => dispatch({ type: "restart" })} disabled={state.cursor === 0}>Restart</button>
+    {state.playing
+      ? <button type="button" className={button} onClick={() => dispatch({ type: "pause" })}>Pause</button>
+      : <button type="button" className={button} onClick={() => dispatch({ type: "play" })} disabled={!total}>{end && total ? "Replay" : "Play"}</button>}
+    <button type="button" className={button} onClick={() => dispatch({ type: "stepForward" })} disabled={end}>Step into</button>
+    <button type="button" className={button} onClick={() => dispatch({ type: "stepOver" })} disabled={end}>Step over</button>
+    <button type="button" className={button} onClick={() => dispatch({ type: "stepOut" })} disabled={end}>Step out</button>
+    <output aria-label="Replay position" className="ml-2 text-xs text-zinc-400">
+      Event {state.cursor} / {total}{last ? ` · ${last.type}` : ""}
+    </output>
+    {end && total > 0 && <output aria-label="Test result" className={`ml-2 text-xs ${run.status === "passed" ? "text-green-400" : "text-red-400"}`}>
+      Finished: {run.status}
+    </output>}
+  </div>;
+}

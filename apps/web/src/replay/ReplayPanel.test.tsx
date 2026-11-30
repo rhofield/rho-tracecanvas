@@ -1,0 +1,54 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { projectWorkflow } from "../canvas/graph/projection";
+import type { Recording } from "../canvas/recording";
+import { ReplayPanel } from "./ReplayPanel";
+import { treeFromEvents } from "./testEvents";
+import { BASE_STEP_MS } from "./useReplay";
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+const tree = treeFromEvents([["call", "test"], ["call", "a"], ["return", "a"], ["call", "b"], ["return", "b"], ["return", "test"]]);
+const recording: Recording = { run: { id: "run", testId: "t", workspaceId: "w", startTimeNs: "0", status: "passed" }, tree };
+const graph = projectWorkflow(tree, "test");
+const renderPanel = () => render(<ReplayPanel recording={recording} graph={graph}>{replay =>
+  <ul>{graph.nodes.map(node => <li key={node.id}>{node.label.replace("sym:", "")}:{replay.nodes.get(node.id)?.state}</li>)}</ul>}</ReplayPanel>);
+const position = () => screen.getByLabelText("Replay position").textContent;
+const advance = (steps: number) => { for (let i = 0; i < steps; i++) act(() => { vi.advanceTimersByTime(BASE_STEP_MS); }); };
+const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+it("plays events on a step-based timer and stops with the test result", () => {
+  renderPanel();
+  expect(screen.getByText("a:pending")).toBeTruthy();
+  click("Play");
+  advance(2);
+  expect(position()).toMatch(/^Event 2 \/ 6/);
+  expect(screen.getByText("a:active")).toBeTruthy();
+  advance(10);
+  expect(position()).toMatch(/^Event 6 \/ 6/);
+  expect(screen.getByLabelText("Test result").textContent).toBe("Finished: passed");
+  expect(screen.getByRole("button", { name: "Replay" })).toBeTruthy();
+});
+
+it("pauses playback", () => {
+  renderPanel();
+  click("Play");
+  advance(1);
+  click("Pause");
+  advance(5);
+  expect(position()).toMatch(/^Event 1 \//);
+});
+
+it("steps into, over and out", () => {
+  renderPanel();
+  click("Step into");
+  expect(position()).toBe("Event 1 / 6 · call");
+  click("Step over");
+  expect(position()).toBe("Event 3 / 6 · return");
+  expect(screen.getByText("a:completed")).toBeTruthy();
+  click("Step out");
+  expect(position()).toBe("Event 6 / 6 · return");
+  click("Restart");
+  expect(position()).toBe("Event 0 / 6");
+});
