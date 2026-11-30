@@ -25,6 +25,7 @@ def create_app(registry: WorkspaceRegistry | None = None, web_dist: Path | None 
     app = FastAPI(title="Codeflow", version=__version__)
     app.state.workspaces = registry or WorkspaceRegistry()
     app.state.symbol_indexes = IndexCache()
+    app.state.test_listings = {}
 
     @app.get("/api/health")
     def health() -> dict[str, str]:

@@ -41,6 +41,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it("browses modules down to a function and opens it", async () => {
   serve([shop]);
   renderExplorer();
+  fireEvent.click(await screen.findByRole("tab", { name: "files" }));
   expect((await screen.findByRole("button", { name: /shop\// })).getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: /cart\.py/ }));
   fireEvent.click(screen.getByRole("button", { name: /total/ }));

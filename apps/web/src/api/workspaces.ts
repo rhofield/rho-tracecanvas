@@ -5,6 +5,9 @@ export interface Workspace {
   id: string;
   name: string;
   root: string;
+  /** Interpreter used to collect and run the workspace's tests. */
+  python?: string;
+  trusted?: boolean;
 }
 
 export async function fetchWorkspaces(): Promise<Workspace[]> {
@@ -51,5 +54,18 @@ export function useOpenWorkspace() {
       await client.invalidateQueries({ queryKey: ["workspaces"] });
       choose(workspace.id);
     },
+  });
+}
+
+/** Allow the server to run this workspace's code (collecting and recording tests). */
+export function useTrustWorkspace() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (workspaceId: string) => {
+      const response = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/trust`, { method: "POST" });
+      if (!response.ok) throw new Error(`Failed to trust the workspace (${response.status}).`);
+      return response.json() as Promise<Workspace>;
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ["workspaces"] }),
   });
 }

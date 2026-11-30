@@ -44,7 +44,7 @@ describe("App", () => {
   it("shows the open workspace", async () => {
     mockWorkspaces([{ id: "abc", name: "basic_project", root: "/repos/basic_project" }]);
     renderApp();
-    expect(await screen.findByText("basic_project")).toBeTruthy();
+    expect((await screen.findAllByText("basic_project")).length).toBeGreaterThan(0);
   });
 
   it("reports an unreachable server", async () => {
