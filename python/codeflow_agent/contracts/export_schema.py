@@ -1,6 +1,6 @@
 """Write the JSON Schema for the trace contracts.
 
-    python -m codeflow_agent.contracts.export_schema OUTPUT_DIR
+python -m codeflow_agent.contracts.export_schema OUTPUT_DIR
 """
 
 from __future__ import annotations
@@ -49,7 +49,8 @@ class _ContractSchema(GenerateJsonSchema):
 
     Optional fields are omitted rather than sent as null (``exclude_none``), so
     drop ``null`` from their types. Fields with a non-null default (such as
-    record ``kind`` tags) are always written, so mark them required. Property titles only add noise to generated types.
+    record ``kind`` tags) are always written, so mark them required. Property
+    titles only add noise to generated types.
     """
 
     def nullable_schema(self, schema: core_schema.NullableSchema) -> dict[str, Any]:
@@ -77,7 +78,9 @@ class _ContractSchema(GenerateJsonSchema):
 
 def build_schema() -> dict[str, Any]:
     _, schema = models_json_schema(
-        [(model, "serialization") for model in MODELS], ref_template="#/$defs/{model}", schema_generator=_ContractSchema
+        [(model, "serialization") for model in MODELS],
+        ref_template="#/$defs/{model}",
+        schema_generator=_ContractSchema,
     )
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

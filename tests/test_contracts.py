@@ -17,10 +17,10 @@ from codeflow_agent.contracts import (
     TraceEvent,
     TraceHeader,
     ValueSnapshot,
+    export_schema,
     read_trace,
     write_trace,
 )
-from codeflow_agent.contracts import export_schema
 
 REPO = Path(__file__).resolve().parents[1]
 SCHEMA_DIR = REPO / "packages" / "contracts" / "schemas"
@@ -138,8 +138,15 @@ def test_accepts_newer_minor_version(tmp_path: Path) -> None:
 def test_rejects_unknown_fields_and_kinds(tmp_path: Path) -> None:
     with pytest.raises(ValidationError):
         ValueSnapshot.model_validate(
-            {"id": "s", "type": "int", "representation": "1", "encoding": "json",
-             "truncated": False, "redacted": False, "surprise": True}
+            {
+                "id": "s",
+                "type": "int",
+                "representation": "1",
+                "encoding": "json",
+                "truncated": False,
+                "redacted": False,
+                "surprise": True,
+            }
         )
     header, _ = _sample_records()
     path = tmp_path / "trace.jsonl"
