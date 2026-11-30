@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { Handle, MarkerType, Position, ReactFlow, useReactFlow, type Edge, type Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useImportGraph, useStaticCalls } from "../../api/codebase";
@@ -8,6 +8,7 @@ import { useLayoutStore } from "../../stores/layout";
 import { ViewportTools } from "../ViewportTools";
 import { projectCodebase, type ModuleGraphNode, type SymbolGraphNode } from "./codebaseGraph";
 import { layoutCodebase, type CodebaseLayout } from "./layout";
+import { keepAnchored, type Point } from "../viewport/anchor";
 import "./codebase.css";
 
 type ModuleFlowNode = Node<{ module: ModuleGraphNode; onToggle: () => void }, "module">;
@@ -38,13 +39,18 @@ function SymbolNode({ data }: { data: SymbolFlowNode["data"] }) {
 
 const nodeTypes = { module: ModuleNode, symbol: SymbolNode };
 
-/** Opening or closing a module changes the whole arrangement, so frame it again. */
-function FitOnLayout({ layout }: { layout: CodebaseLayout }) {
-  const { fitView } = useReactFlow();
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => { void fitView({ duration: 200 }); });
-    return () => cancelAnimationFrame(frame);
-  }, [layout, fitView]);
+/**
+ * Opening or closing a module rearranges the canvas; keep that module's header
+ * where it was on screen, at the same zoom, instead of re-framing everything.
+ */
+function KeepAnchored({ layout, anchor }: { layout: CodebaseLayout; anchor: MutableRefObject<{ id: string; at: Point } | undefined> }) {
+  const { getViewport, setViewport } = useReactFlow();
+  useLayoutEffect(() => {
+    const pending = anchor.current;
+    anchor.current = undefined;
+    const after = pending && layout.get(pending.id);
+    if (pending && after) void setViewport(keepAnchored(getViewport(), pending.at, after));
+  }, [layout, anchor, getViewport, setViewport]);
   return null;
 }
 
@@ -70,27 +76,30 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
     );
     return () => { active = false; };
   }, [graph]);
-  const positions = layout && layout.graph === graph ? layout.positions : undefined;
+  // Keep showing the previous arrangement while the next one is computed, so the canvas never unmounts and loses its view.
+  const drawn = layout?.positions ? layout.graph : undefined;
+  const positions = layout?.positions;
+  const anchor = useRef<{ id: string; at: Point }>(undefined);
   const toggle = useCallback((path: string) => setExpanded(previous => {
     const next = new Set(previous);
     if (next.has(path)) next.delete(path); else next.add(path);
     return next;
   }), []);
-  const nodes = useMemo<(ModuleFlowNode | SymbolFlowNode)[]>(() => !graph || !positions ? [] : graph.nodes.flatMap((node): (ModuleFlowNode | SymbolFlowNode)[] => {
+  const nodes = useMemo<(ModuleFlowNode | SymbolFlowNode)[]>(() => !drawn || !positions ? [] : drawn.nodes.flatMap((node): (ModuleFlowNode | SymbolFlowNode)[] => {
     const box = positions.get(node.id);
     if (!box) return [];
     const common = { id: node.id, position: { x: box.x, y: box.y }, width: box.width, height: box.height, draggable: false, connectable: false };
     return node.kind === "module"
-      ? [{ ...common, type: "module" as const, data: { module: node, onToggle: () => toggle(node.path) }, style: { width: box.width, height: box.height } }]
+      ? [{ ...common, type: "module" as const, data: { module: node, onToggle: () => { anchor.current = { id: node.id, at: { x: box.x, y: box.y } }; toggle(node.path); } }, style: { width: box.width, height: box.height } }]
       : [{ ...common, type: "symbol" as const, parentId: node.parentId, extent: "parent" as const, data: { node, selected: node.id === selectedId } }];
-  }), [graph, positions, selectedId, toggle]);
-  const edges = useMemo<Edge[]>(() => (graph?.edges ?? []).map(edge => ({
+  }), [drawn, positions, selectedId, toggle]);
+  const edges = useMemo<Edge[]>(() => (drawn?.edges ?? []).map(edge => ({
     id: edge.id, source: edge.source, target: edge.target, zIndex: 1,
     className: `codebase-edge codebase-edge--${edge.kind}`,
     markerEnd: { type: MarkerType.ArrowClosed },
     label: edge.kind === "call" && edge.count > 1 ? `×${edge.count}` : undefined,
     ariaLabel: edge.kind === "import" ? `${edge.source} imports ${edge.target}` : `${edge.source} calls ${edge.target} (statically inferred)`,
-  })), [graph]);
+  })), [drawn]);
 
   if (!workspaceId) return <p>Open a workspace to see its codebase.</p>;
   const failed = imports.error ?? calls.error ?? index.error;
@@ -109,7 +118,7 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
           if (node.type === "symbol") { openSymbol(node.id); showInspector(); }
         }}>
         <ViewportTools />
-        <FitOnLayout layout={positions} />
+        <KeepAnchored layout={positions} anchor={anchor} />
       </ReactFlow>
     </div>
   </div>;
