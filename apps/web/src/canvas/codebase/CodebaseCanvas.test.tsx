@@ -7,15 +7,18 @@ import { useSymbolNavigation } from "../../stores/symbolNavigation";
 const viewport = vi.hoisted(() => ({ setViewport: vi.fn(), fitView: vi.fn() }));
 vi.mock("@xyflow/react", async () => {
   const actual = await vi.importActual<typeof import("@xyflow/react")>("@xyflow/react");
-  type Props = { nodes: { id: string; type: string; data: Record<string, unknown> }[]; nodeTypes: Record<string, React.ComponentType<{ data: unknown }>>; onNodeClick?: (e: unknown, n: unknown) => void; children?: React.ReactNode };
+  type Handler = (e: unknown, n: unknown) => void;
+  type Props = { nodes: { id: string; type: string; data: Record<string, unknown> }[]; edges: { id: string; hidden?: boolean }[]; nodeTypes: Record<string, React.ComponentType<{ data: unknown }>>;
+    onNodeClick?: Handler; onNodeMouseEnter?: Handler; onNodeMouseLeave?: Handler; children?: React.ReactNode };
   return {
     ...actual,
     Handle: () => null,
     useReactFlow: () => ({ getViewport: () => ({ x: 0, y: 0, zoom: 0.5 }), ...viewport }),
-    ReactFlow: ({ nodes, nodeTypes, onNodeClick, children }: Props) => <div>{children}{nodes.map(node => {
+    ReactFlow: ({ nodes, edges, nodeTypes, onNodeClick, onNodeMouseEnter, onNodeMouseLeave, children }: Props) => <div>{children}{nodes.map(node => {
       const Type = nodeTypes[node.type];
-      return <div key={node.id} data-testid={node.id} onClick={() => onNodeClick?.({}, node)}><Type data={node.data} /></div>;
-    })}</div>,
+      return <div key={node.id} data-testid={node.id} onClick={() => onNodeClick?.({}, node)}
+        onMouseEnter={() => onNodeMouseEnter?.({}, node)} onMouseLeave={() => onNodeMouseLeave?.({}, node)}><Type data={node.data} /></div>;
+    })}{edges.filter(e => !e.hidden).map(e => <span key={e.id} data-testid={e.id} />)}</div>,
   };
 });
 vi.mock("../ViewportTools", () => ({ ViewportTools: () => null }));
@@ -110,4 +113,28 @@ it("focuses on a module and its neighbours, widening by hops", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Show all" }));
   expect(await screen.findByTestId("module:d.py")).toBeTruthy();
   expect(screen.queryByRole("group", { name: "Focus" })).toBeNull();
+});
+
+it("filters edges by kind, or to the hovered node only, without moving anything", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const body = url.endsWith("/imports")
+      ? { modules: ["a.py", "b.py", "c.py"].map(path => ({ path, moduleId: path, symbolCount: 0 })),
+        imports: [{ sourcePath: "a.py", targetPath: "b.py", line: 1 }, { sourcePath: "b.py", targetPath: "c.py", line: 1 }] }
+      : url.endsWith("/calls") ? [] : { symbols: [], failures: [] };
+    return new Response(JSON.stringify(body), { status: 200 });
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><CodebaseCanvas workspaceId="w1" /></QueryClientProvider>);
+  const ab = "import:module:a.py->module:b.py", bc = "import:module:b.py->module:c.py";
+  expect(await screen.findByTestId(ab)).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Imports" }));
+  expect(screen.queryByTestId(ab)).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Imports" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Only hovered or selected" }));
+  expect(screen.queryByTestId(ab)).toBeNull();
+  fireEvent.mouseEnter(screen.getByTestId("module:c.py"));
+  expect(screen.getByTestId(bc)).toBeTruthy();
+  expect(screen.queryByTestId(ab)).toBeNull();
+  fireEvent.mouseLeave(screen.getByTestId("module:c.py"));
+  expect(screen.queryByTestId(bc)).toBeNull();
 });
