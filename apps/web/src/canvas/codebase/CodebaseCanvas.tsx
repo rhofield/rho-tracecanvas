@@ -13,6 +13,7 @@ import { keepAnchored, type Point } from "../viewport/anchor";
 import { applyMoves, type MovedNodes } from "../viewport/moves";
 import { FileFilter } from "./FileFilter";
 import { ALL_EDGES, edgeShown, type EdgeFilter } from "./edgeFilter";
+import { searchMatches } from "./search";
 import { focusGraph, MAX_FOCUS_DEPTH, type Focus } from "./focus";
 import { NOTHING_HIDDEN, withoutHidden, type HiddenPaths } from "./visibility";
 import "./codebase.css";
@@ -103,6 +104,18 @@ function FitWhenAsked({ layout, refit }: { layout: CodebaseLayout; refit: Mutabl
   return null;
 }
 
+/** Each time `request` changes, frame the nodes matching the search. */
+function FrameMatches({ matches, request }: { matches?: ReadonlySet<string>; request: number }) {
+  const { fitView } = useReactFlow();
+  const latest = useRef(matches);
+  useLayoutEffect(() => { latest.current = matches; });
+  useEffect(() => {
+    const ids = [...latest.current ?? []];
+    if (request > 0 && ids.length > 0) void fitView({ nodes: ids.map(id => ({ id })), duration: 200, maxZoom: 1 });
+  }, [request, fitView]);
+  return null;
+}
+
 /** The project as a canvas of modules and import edges; a module opens into its functions and their static calls. */
 export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   const imports = useImportGraph(workspaceId);
@@ -120,6 +133,9 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   const [focus, setFocusNow] = useState<Focus>();
   const [edgeFilter, setEdgeFilter] = useState<EdgeFilter>(ALL_EDGES);
   const [hovered, setHovered] = useState<string>();
+  const [query, setQuery] = useState("");
+  // Bumped by Enter in the search box: frame the matching nodes.
+  const [frameMatches, setFrameMatches] = useState(0);
   const setFocus = useCallback((next: Focus | undefined) => { refit.current = true; setFocusNow(next); }, []);
   const setCollapsed = useCallback((update: (previous: ReadonlySet<string>) => ReadonlySet<string>) => { refit.current = true; setCollapsedNow(update); }, []);
   const allModules = useMemo(() => imports.data?.modules.map(m => m.path) ?? [], [imports.data]);
@@ -163,17 +179,20 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   }), [setCollapsed, visible]);
   const collapseFolder = useCallback((folder: string) => setCollapsed(previous =>
     new Set([...previous].filter(f => !f.startsWith(`${folder}/`)).concat(folder))), [setCollapsed]);
+  const matches = useMemo(() => drawn && searchMatches(drawn, query, (visible?.modules ?? []).map(m => m.path), index.data?.symbols ?? []),
+    [drawn, query, visible, index.data]);
   const nodes = useMemo<CodebaseFlowNode[]>(() => !drawn || !positions ? [] : drawn.nodes.flatMap((node): CodebaseFlowNode[] => {
     const box = positions.boxes.get(node.id);
     if (!box) return [];
     const position = moved.get(node.id) ?? { x: box.x, y: box.y };
-    const common = { id: node.id, position, width: box.width, height: box.height, connectable: false };
+    const common = { id: node.id, position, width: box.width, height: box.height, connectable: false,
+      className: !matches ? undefined : matches.has(node.id) ? "codebase-match" : "codebase-dimmed" };
     if (node.kind === "folder") return [{ ...common, type: "folder" as const, data: { folder: node, onExpand: () => expandFolder(node.path), onFocus: () => setFocus({ id: node.id, depth: focus?.depth ?? 1 }), focused: node.id === focus?.id }, style: { width: box.width, height: box.height } }];
     const folder = node.kind === "module" ? parentFolder(node.path) : undefined;
     return node.kind === "module"
       ? [{ ...common, type: "module" as const, data: { module: node, onToggle: () => { anchor.current = { id: node.id, at: position }; toggle(node.path); }, onCollapseFolder: folder === undefined ? undefined : () => collapseFolder(folder), onFocus: () => setFocus({ id: node.id, depth: focus?.depth ?? 1 }), focused: node.id === focus?.id }, style: { width: box.width, height: box.height } }]
       : [{ ...common, type: "symbol" as const, parentId: node.parentId, extent: "parent" as const, data: { node, selected: node.id === selectedId } }];
-  }), [drawn, positions, moved, selectedId, toggle, expandFolder, collapseFolder, focus, setFocus]);
+  }), [drawn, positions, moved, selectedId, toggle, expandFolder, collapseFolder, focus, setFocus, matches]);
   const parentOf = useMemo(() => new Map((drawn?.nodes ?? []).flatMap(n => n.kind === "symbol" ? [[n.id, n.parentId] as const] : [])), [drawn]);
   // Hovering wins over the selected function, so moving the pointer around explores without clicking.
   const active = edgeFilter.onlyActive ? hovered ?? selectedId : undefined;
@@ -182,11 +201,12 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
     hidden: !edgeShown(edge, edgeFilter, active, parentOf),
     // A route is only valid while both ends (and the modules holding them) are where the layout put them.
     data: { route: [edge.source, edge.target].some(id => moved.has(id) || moved.has(parentOf.get(id) ?? "")) ? undefined : positions?.routes.get(edge.id) },
-    className: `codebase-edge codebase-edge--${edge.kind}`,
+    // While searching, keep only edges that touch a match bright.
+    className: `codebase-edge codebase-edge--${edge.kind}${matches && !matches.has(edge.source) && !matches.has(edge.target) ? " codebase-edge--dimmed" : ""}`,
     markerEnd: { type: MarkerType.ArrowClosed },
     label: edge.count > 1 ? `×${edge.count}` : undefined,
     ariaLabel: edge.kind === "import" ? `${edge.source} imports ${edge.target}${edge.count > 1 ? ` (${edge.count} imports)` : ""}` : `${edge.source} calls ${edge.target} (statically inferred)`,
-  })), [drawn, positions, moved, parentOf, edgeFilter, active]);
+  })), [drawn, positions, moved, parentOf, edgeFilter, active, matches]);
 
   if (!workspaceId) return <p>Open a workspace to see its codebase.</p>;
   const failed = imports.error ?? calls.error ?? index.error;
@@ -207,11 +227,19 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
       if (node.type === "symbol") { openSymbol(node.id); showInspector(); }
     }}>
     <ViewportTools moved={moved.size > 0} onResetLayout={() => setMoved(NO_MOVES)} />
+    <FrameMatches matches={matches} request={frameMatches} />
     <KeepAnchored layout={positions} moved={moved} anchor={anchor} />
     <FitWhenAsked layout={positions} refit={refit} />
   </ReactFlow>;
   return <div className="flex h-full min-h-0 flex-col gap-2">
     <div className="flex flex-wrap items-center gap-2 text-xs">
+      <label className="flex items-center gap-1">
+        <input type="search" aria-label="Search the canvas" placeholder="Search files and functions" value={query}
+          className="w-48 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-200"
+          onChange={event => setQuery(event.target.value)}
+          onKeyDown={event => { if (event.key === "Enter") setFrameMatches(n => n + 1); if (event.key === "Escape") setQuery(""); }} />
+        {matches && <span role="status" className="text-zinc-400">{matches.size} {matches.size === 1 ? "match" : "matches"}</span>}
+      </label>
       <button type="button" aria-pressed={filesOpen} onClick={() => setFilesOpen(open => !open)}
         className={`rounded border px-2 py-0.5 ${filesOpen ? "border-blue-400 text-zinc-100" : "border-zinc-700 text-zinc-300 hover:bg-zinc-800"}`}>
         Files{hiding > 0 ? ` (${hiding} hidden)` : ""}
@@ -242,7 +270,7 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
           <input type="checkbox" checked={edgeFilter.onlyActive} onChange={() => { setHovered(undefined); setEdgeFilter(f => ({ ...f, onlyActive: !f.onlyActive })); }} /> Only hovered or selected
         </label>
       </div>
-      <p className="text-zinc-400">Click a module to show its functions; ◎ focuses on it. Dashed lines are imports; solid lines are calls found by reading the source.</p>
+      <p className="text-zinc-400">Click a module to show its functions; ◎ focuses on it; Enter in search frames the matches. Dashed lines are imports; solid lines are calls found by reading the source.</p>
     </div>
     <div className="flex min-h-80 flex-1 gap-2">
       {filesOpen && <FileFilter modules={allModules} hidden={hidden} onChange={setHidden} />}

@@ -5,10 +5,12 @@ import { CodebaseCanvas } from "./CodebaseCanvas";
 import { useSymbolNavigation } from "../../stores/symbolNavigation";
 
 const viewport = vi.hoisted(() => ({ setViewport: vi.fn(), fitView: vi.fn() }));
+// fitView resolves in React Flow; keep the mock awaitable.
+viewport.fitView.mockResolvedValue(true);
 vi.mock("@xyflow/react", async () => {
   const actual = await vi.importActual<typeof import("@xyflow/react")>("@xyflow/react");
   type Handler = (e: unknown, n: unknown) => void;
-  type Props = { nodes: { id: string; type: string; data: Record<string, unknown> }[]; edges: { id: string; hidden?: boolean }[]; nodeTypes: Record<string, React.ComponentType<{ data: unknown }>>;
+  type Props = { nodes: { id: string; type: string; className?: string; data: Record<string, unknown> }[]; edges: { id: string; hidden?: boolean }[]; nodeTypes: Record<string, React.ComponentType<{ data: unknown }>>;
     onNodeClick?: Handler; onNodeMouseEnter?: Handler; onNodeMouseLeave?: Handler; children?: React.ReactNode };
   return {
     ...actual,
@@ -16,7 +18,7 @@ vi.mock("@xyflow/react", async () => {
     useReactFlow: () => ({ getViewport: () => ({ x: 0, y: 0, zoom: 0.5 }), ...viewport }),
     ReactFlow: ({ nodes, edges, nodeTypes, onNodeClick, onNodeMouseEnter, onNodeMouseLeave, children }: Props) => <div>{children}{nodes.map(node => {
       const Type = nodeTypes[node.type];
-      return <div key={node.id} data-testid={node.id} onClick={() => onNodeClick?.({}, node)}
+      return <div key={node.id} data-testid={node.id} className={node.className} onClick={() => onNodeClick?.({}, node)}
         onMouseEnter={() => onNodeMouseEnter?.({}, node)} onMouseLeave={() => onNodeMouseLeave?.({}, node)}><Type data={node.data} /></div>;
     })}{edges.filter(e => !e.hidden).map(e => <span key={e.id} data-testid={e.id} />)}</div>,
   };
@@ -137,4 +139,21 @@ it("filters edges by kind, or to the hovered node only, without moving anything"
   expect(screen.queryByTestId(ab)).toBeNull();
   fireEvent.mouseLeave(screen.getByTestId("module:c.py"));
   expect(screen.queryByTestId(bc)).toBeNull();
+});
+
+it("highlights search matches, dims the rest and frames them on Enter", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><CodebaseCanvas workspaceId="w1" /></QueryClientProvider>);
+  await screen.findByTestId("module:a.py");
+  const search = screen.getByRole("searchbox", { name: "Search the canvas" });
+  // "run" is a function inside a.py, so the closed module matches.
+  fireEvent.change(search, { target: { value: "RUN" } });
+  await vi.waitFor(() => expect(screen.getByTestId("module:a.py").className).toBe("codebase-match"));
+  expect(screen.getByTestId("module:b.py").className).toBe("codebase-dimmed");
+  expect(screen.getByRole("status").textContent).toBe("1 match");
+  viewport.fitView.mockClear();
+  fireEvent.keyDown(search, { key: "Enter" });
+  await vi.waitFor(() => expect(viewport.fitView).toHaveBeenCalledWith(expect.objectContaining({ nodes: [{ id: "module:a.py" }] })));
+  fireEvent.keyDown(search, { key: "Escape" });
+  await vi.waitFor(() => expect(screen.getByTestId("module:b.py").className).toBe(""));
 });
