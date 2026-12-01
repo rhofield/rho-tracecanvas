@@ -11,6 +11,8 @@ import { layoutCodebase, type CodebaseLayout } from "./layout";
 import { RoutedEdge, type RoutedFlowEdge } from "../edges/RoutedEdge";
 import { keepAnchored, type Point } from "../viewport/anchor";
 import { applyMoves, type MovedNodes } from "../viewport/moves";
+import { FileFilter } from "./FileFilter";
+import { NOTHING_HIDDEN, withoutHidden, type HiddenPaths } from "./visibility";
 import "./codebase.css";
 
 type ModuleFlowNode = Node<{ module: ModuleGraphNode; onToggle: () => void }, "module">;
@@ -58,18 +60,35 @@ function KeepAnchored({ layout, moved, anchor }: { layout: CodebaseLayout; moved
   return null;
 }
 
+/** After the set of drawn modules changes (hiding, collapsing, focusing), frame the new arrangement once it is laid out. */
+function FitWhenAsked({ layout, refit }: { layout: CodebaseLayout; refit: MutableRefObject<boolean> }) {
+  const { fitView } = useReactFlow();
+  useLayoutEffect(() => {
+    if (!refit.current) return;
+    refit.current = false;
+    requestAnimationFrame(() => { void fitView({ duration: 200 }); });
+  }, [layout, refit, fitView]);
+  return null;
+}
+
 /** The project as a canvas of modules and import edges; a module opens into its functions and their static calls. */
 export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   const imports = useImportGraph(workspaceId);
   const calls = useStaticCalls(workspaceId);
   const index = useStaticIndex(workspaceId);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  // Session only: hiding resets when the app reloads.
+  const [hidden, setHiddenNow] = useState<HiddenPaths>(NOTHING_HIDDEN);
+  const refit = useRef(false);
+  const setHidden = useCallback((next: HiddenPaths) => { refit.current = true; setHiddenNow(next); }, []);
+  const [filesOpen, setFilesOpen] = useState(false);
+  const allModules = useMemo(() => imports.data?.modules.map(m => m.path) ?? [], [imports.data]);
   const history = useSymbolNavigation(s => s.history);
   const openSymbol = useSymbolNavigation(s => s.open);
   const showInspector = useLayoutStore(s => s.showInspector);
   const selectedId = history.at(-1);
   const graph = useMemo(() => imports.data && calls.data && index.data
-    ? projectCodebase(imports.data, calls.data, index.data.symbols, expanded) : undefined, [imports.data, calls.data, index.data, expanded]);
+    ? projectCodebase(withoutHidden(imports.data, hidden), calls.data, index.data.symbols, expanded) : undefined, [imports.data, calls.data, index.data, expanded, hidden]);
   const [layout, setLayout] = useState<{ graph: typeof graph; positions?: CodebaseLayout; error?: string }>();
   useEffect(() => {
     if (!graph) return;
@@ -115,21 +134,33 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   const failed = imports.error ?? calls.error ?? index.error;
   if (failed) return <p role="alert" className="text-red-400">{failed.message}</p>;
   if (!graph) return <p role="status">Reading the codebase…</p>;
-  if (graph.nodes.length === 0) return <p>No Python modules found.</p>;
-  if (layout && layout.graph === graph && layout.error) return <p role="alert">Unable to arrange the codebase: {layout.error}</p>;
-  if (!positions) return <p role="status">Arranging modules…</p>;
+  if (allModules.length === 0) return <p>No Python modules found.</p>;
+  const hiding = allModules.length - graph.nodes.filter(n => n.kind === "module").length;
+  let canvas: React.ReactNode;
+  if (graph.nodes.length === 0) canvas = <p role="status">Every file is hidden. Tick some in the file list to show them.</p>;
+  else if (layout && layout.graph === graph && layout.error) canvas = <p role="alert">Unable to arrange the codebase: {layout.error}</p>;
+  else if (!positions) canvas = <p role="status">Arranging modules…</p>;
+  else canvas = <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView minZoom={0.1}
+    nodesDraggable nodeDragThreshold={4} onNodesChange={changeset => { const changes = [...changeset]; setMoved(previous => applyMoves(previous, changes)); }} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
+    zoomOnDoubleClick={false} onlyRenderVisibleElements={nodes.length > 200}
+    onNodeClick={(_, node) => {
+      if (node.type === "symbol") { openSymbol(node.id); showInspector(); }
+    }}>
+    <ViewportTools moved={moved.size > 0} onResetLayout={() => setMoved(NO_MOVES)} />
+    <KeepAnchored layout={positions} moved={moved} anchor={anchor} />
+    <FitWhenAsked layout={positions} refit={refit} />
+  </ReactFlow>;
   return <div className="flex h-full min-h-0 flex-col gap-2">
-    <p className="text-xs text-zinc-400">Click a module to show its functions. Dashed lines are imports; solid lines are calls found by reading the source.</p>
-    <div className="min-h-80 flex-1" aria-label="Codebase canvas">
-      <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView minZoom={0.1}
-        nodesDraggable nodeDragThreshold={4} onNodesChange={changeset => { const changes = [...changeset]; setMoved(previous => applyMoves(previous, changes)); }} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
-        zoomOnDoubleClick={false} onlyRenderVisibleElements={nodes.length > 200}
-        onNodeClick={(_, node) => {
-          if (node.type === "symbol") { openSymbol(node.id); showInspector(); }
-        }}>
-        <ViewportTools moved={moved.size > 0} onResetLayout={() => setMoved(NO_MOVES)} />
-        <KeepAnchored layout={positions} moved={moved} anchor={anchor} />
-      </ReactFlow>
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <button type="button" aria-pressed={filesOpen} onClick={() => setFilesOpen(open => !open)}
+        className={`rounded border px-2 py-0.5 ${filesOpen ? "border-blue-400 text-zinc-100" : "border-zinc-700 text-zinc-300 hover:bg-zinc-800"}`}>
+        Files{hiding > 0 ? ` (${hiding} hidden)` : ""}
+      </button>
+      <p className="text-zinc-400">Click a module to show its functions. Dashed lines are imports; solid lines are calls found by reading the source.</p>
+    </div>
+    <div className="flex min-h-80 flex-1 gap-2">
+      {filesOpen && <FileFilter modules={allModules} hidden={hidden} onChange={setHidden} />}
+      <div className="min-h-0 min-w-0 flex-1" aria-label="Codebase canvas">{canvas}</div>
     </div>
   </div>;
 }

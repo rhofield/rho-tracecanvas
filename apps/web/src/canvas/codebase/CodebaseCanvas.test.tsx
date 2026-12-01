@@ -50,3 +50,20 @@ it("shows modules without running anything, expands one and opens a function in 
   fireEvent.click(screen.getByRole("button", { name: /a\.py/ }));
   await vi.waitFor(() => expect(screen.queryByText("run")).toBeNull());
 });
+
+it("hides files and folders from the canvas for the session", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><CodebaseCanvas workspaceId="w1" /></QueryClientProvider>);
+  await screen.findByRole("button", { name: /a\.py/ });
+  fireEvent.click(screen.getByRole("button", { name: "Files" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Show b.py" }));
+  await vi.waitFor(() => expect(screen.queryByTestId("module:b.py")).toBeNull());
+  expect(screen.getByTestId("module:a.py")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Files (1 hidden)" })).toBeTruthy();
+  // What remains is framed again.
+  await vi.waitFor(() => expect(viewport.fitView).toHaveBeenCalled());
+  fireEvent.change(screen.getByRole("textbox", { name: /Hide patterns/ }), { target: { value: "*.py" } });
+  expect(await screen.findByText(/Every file is hidden/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+  expect(await screen.findByTestId("module:b.py")).toBeTruthy();
+});
