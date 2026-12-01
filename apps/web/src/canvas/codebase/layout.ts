@@ -21,8 +21,8 @@ export interface CodebaseLayout {
 export async function layoutCodebase(graph: CodebaseGraph): Promise<CodebaseLayout> {
   const modules = new Map<string, ElkNode>();
   for (const node of graph.nodes) {
-    if (node.kind !== "module") continue;
-    modules.set(node.id, node.expanded
+    if (node.kind === "symbol") continue;
+    modules.set(node.id, node.kind === "module" && node.expanded
       ? { id: node.id, children: [], layoutOptions: { "elk.padding": `[top=${HEADER},left=16,bottom=16,right=16]` } }
       : { id: node.id, width: MODULE_WIDTH, height: MODULE_HEIGHT });
   }

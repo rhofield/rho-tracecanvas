@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Symbol as CodeSymbol } from "@rho-tracecanvas/contracts";
 import type { ImportGraph, StaticCall } from "../../api/codebase";
-import { moduleNodeId, projectCodebase } from "./codebaseGraph";
+import { collapsedFolderOf, folderNodeId, foldersAtDepth, moduleNodeId, projectCodebase } from "./codebaseGraph";
 import { layoutCodebase } from "./layout";
 
 const sym = (path: string, qualifiedName: string, startLine: number, kind: CodeSymbol["kind"] = "function"): CodeSymbol => ({
@@ -45,6 +45,39 @@ describe("projectCodebase", () => {
   it("draws calls across two open modules", () => {
     const graph = projectCodebase(imports, calls, symbols, new Set(["orders/pricing.py", "orders/checkout.py"]));
     expect(graph.edges.some(e => e.id === "call:py:orders/checkout.py::checkout->py:orders/pricing.py::price_order")).toBe(true);
+  });
+});
+
+describe("collapsed folders", () => {
+  const tree: ImportGraph = {
+    modules: ["app/api/views.py", "app/api/forms.py", "app/db/models.py", "app/db/query.py", "main.py"].map(path => ({ path, moduleId: path, symbolCount: 1 })),
+    imports: [
+      ["app/api/views.py", "app/db/models.py"], ["app/api/forms.py", "app/db/models.py"], ["app/api/views.py", "app/db/query.py"],
+      ["app/db/query.py", "app/db/models.py"], ["main.py", "app/api/views.py"],
+    ].map(([sourcePath, targetPath]) => ({ sourcePath, targetPath, line: 1 })),
+  };
+
+  it("finds the outermost collapsed folder and folders at a depth", () => {
+    expect(collapsedFolderOf("app/db/models.py", new Set(["app/db", "app"]))).toBe("app");
+    expect(collapsedFolderOf("main.py", new Set(["app"]))).toBeUndefined();
+    expect([...foldersAtDepth(tree.modules.map(m => m.path), 2)]).toEqual(["app/api", "app/db"]);
+  });
+
+  it("draws one node per collapsed folder and merges the imports between them", () => {
+    const graph = projectCodebase(tree, [], [], new Set(), new Set(["app/api", "app/db"]));
+    expect(graph.nodes.map(n => [n.kind, n.label])).toEqual([["folder", "app/api/"], ["folder", "app/db/"], ["module", "main.py"]]);
+    expect(graph.nodes.find(n => n.kind === "folder")).toMatchObject({ moduleCount: 2 });
+    // Three imports from api into db become one edge; db's own import of itself is dropped.
+    expect(graph.edges.map(e => [e.source, e.target, e.count])).toEqual([
+      [folderNodeId("app/api"), folderNodeId("app/db"), 3],
+      [moduleNodeId("main.py"), folderNodeId("app/api"), 1],
+    ]);
+  });
+
+  it("does not open modules inside a collapsed folder", () => {
+    const graph = projectCodebase(imports, calls, symbols, new Set(["orders/pricing.py"]), new Set(["orders"]));
+    expect(graph.nodes.map(n => n.id)).toEqual([folderNodeId("orders")]);
+    expect(graph.edges).toEqual([]);
   });
 });
 

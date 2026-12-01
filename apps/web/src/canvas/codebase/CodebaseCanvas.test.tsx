@@ -67,3 +67,25 @@ it("hides files and folders from the canvas for the session", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Show all" }));
   expect(await screen.findByTestId("module:b.py")).toBeTruthy();
 });
+
+it("groups folders into one node each and opens them on click", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const body = url.endsWith("/imports")
+      ? { modules: ["pkg/sub/x.py", "pkg/y.py", "main.py"].map(path => ({ path, moduleId: path, symbolCount: 0 })), imports: [{ sourcePath: "main.py", targetPath: "pkg/y.py", line: 1 }] }
+      : url.endsWith("/calls") ? [] : { symbols: [], failures: [] };
+    return new Response(JSON.stringify(body), { status: 200 });
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><CodebaseCanvas workspaceId="w1" /></QueryClientProvider>);
+  await screen.findByTestId("module:pkg/y.py");
+  fireEvent.change(screen.getByRole("combobox", { name: "Group" }), { target: { value: "1" } });
+  const folder = await screen.findByRole("button", { name: /pkg\// });
+  expect(screen.getByText("2 files")).toBeTruthy();
+  expect(screen.queryByTestId("module:pkg/y.py")).toBeNull();
+  fireEvent.click(folder);
+  // Opening pkg shows its file and keeps its subfolder grouped.
+  expect(await screen.findByTestId("module:pkg/y.py")).toBeTruthy();
+  expect(screen.getByTestId("folder:pkg/sub")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Collapse pkg/ into one node" }));
+  expect(await screen.findByTestId("folder:pkg")).toBeTruthy();
+});
