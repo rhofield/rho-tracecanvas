@@ -12,6 +12,7 @@ import { RoutedEdge, type RoutedFlowEdge } from "../edges/RoutedEdge";
 import { keepAnchored, type Point } from "../viewport/anchor";
 import { applyMoves, type MovedNodes } from "../viewport/moves";
 import { FileFilter } from "./FileFilter";
+import { ALL_EDGES, edgeShown, type EdgeFilter } from "./edgeFilter";
 import { focusGraph, MAX_FOCUS_DEPTH, type Focus } from "./focus";
 import { NOTHING_HIDDEN, withoutHidden, type HiddenPaths } from "./visibility";
 import "./codebase.css";
@@ -117,6 +118,8 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   const [collapsed, setCollapsedNow] = useState<ReadonlySet<string>>(new Set());
   const [grouping, setGrouping] = useState(0);
   const [focus, setFocusNow] = useState<Focus>();
+  const [edgeFilter, setEdgeFilter] = useState<EdgeFilter>(ALL_EDGES);
+  const [hovered, setHovered] = useState<string>();
   const setFocus = useCallback((next: Focus | undefined) => { refit.current = true; setFocusNow(next); }, []);
   const setCollapsed = useCallback((update: (previous: ReadonlySet<string>) => ReadonlySet<string>) => { refit.current = true; setCollapsedNow(update); }, []);
   const allModules = useMemo(() => imports.data?.modules.map(m => m.path) ?? [], [imports.data]);
@@ -172,15 +175,18 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
       : [{ ...common, type: "symbol" as const, parentId: node.parentId, extent: "parent" as const, data: { node, selected: node.id === selectedId } }];
   }), [drawn, positions, moved, selectedId, toggle, expandFolder, collapseFolder, focus, setFocus]);
   const parentOf = useMemo(() => new Map((drawn?.nodes ?? []).flatMap(n => n.kind === "symbol" ? [[n.id, n.parentId] as const] : [])), [drawn]);
+  // Hovering wins over the selected function, so moving the pointer around explores without clicking.
+  const active = edgeFilter.onlyActive ? hovered ?? selectedId : undefined;
   const edges = useMemo<RoutedFlowEdge[]>(() => (drawn?.edges ?? []).map(edge => ({
     id: edge.id, type: "routed" as const, source: edge.source, target: edge.target, zIndex: 1,
+    hidden: !edgeShown(edge, edgeFilter, active, parentOf),
     // A route is only valid while both ends (and the modules holding them) are where the layout put them.
     data: { route: [edge.source, edge.target].some(id => moved.has(id) || moved.has(parentOf.get(id) ?? "")) ? undefined : positions?.routes.get(edge.id) },
     className: `codebase-edge codebase-edge--${edge.kind}`,
     markerEnd: { type: MarkerType.ArrowClosed },
     label: edge.count > 1 ? `×${edge.count}` : undefined,
     ariaLabel: edge.kind === "import" ? `${edge.source} imports ${edge.target}${edge.count > 1 ? ` (${edge.count} imports)` : ""}` : `${edge.source} calls ${edge.target} (statically inferred)`,
-  })), [drawn, positions, moved, parentOf]);
+  })), [drawn, positions, moved, parentOf, edgeFilter, active]);
 
   if (!workspaceId) return <p>Open a workspace to see its codebase.</p>;
   const failed = imports.error ?? calls.error ?? index.error;
@@ -195,6 +201,8 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   else canvas = <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView minZoom={0.1}
     nodesDraggable nodeDragThreshold={4} onNodesChange={changeset => { const changes = [...changeset]; setMoved(previous => applyMoves(previous, changes)); }} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
     zoomOnDoubleClick={false} onlyRenderVisibleElements={nodes.length > 200}
+    onNodeMouseEnter={edgeFilter.onlyActive ? (_, node) => setHovered(node.id) : undefined}
+    onNodeMouseLeave={edgeFilter.onlyActive ? () => setHovered(undefined) : undefined}
     onNodeClick={(_, node) => {
       if (node.type === "symbol") { openSymbol(node.id); showInspector(); }
     }}>
@@ -226,6 +234,14 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
         <span className="text-zinc-400">{focus.depth === 1 ? "hop" : "hops"}</span>
         <button type="button" className="ml-1 text-blue-300 hover:underline" onClick={() => setFocus(undefined)}>Show all</button>
       </div>}
+      <div role="group" aria-label="Edges" className="flex items-center gap-2 text-zinc-400">
+        Edges:
+        <label className="flex items-center gap-1"><input type="checkbox" checked={edgeFilter.imports} onChange={() => setEdgeFilter(f => ({ ...f, imports: !f.imports }))} /> Imports</label>
+        <label className="flex items-center gap-1"><input type="checkbox" checked={edgeFilter.calls} onChange={() => setEdgeFilter(f => ({ ...f, calls: !f.calls }))} /> Calls</label>
+        <label className="flex items-center gap-1" title="Only draw edges of the node under the pointer, or of the selected function">
+          <input type="checkbox" checked={edgeFilter.onlyActive} onChange={() => { setHovered(undefined); setEdgeFilter(f => ({ ...f, onlyActive: !f.onlyActive })); }} /> Only hovered or selected
+        </label>
+      </div>
       <p className="text-zinc-400">Click a module to show its functions; ◎ focuses on it. Dashed lines are imports; solid lines are calls found by reading the source.</p>
     </div>
     <div className="flex min-h-80 flex-1 gap-2">
