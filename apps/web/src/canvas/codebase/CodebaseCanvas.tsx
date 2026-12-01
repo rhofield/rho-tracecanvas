@@ -12,12 +12,21 @@ import { RoutedEdge, type RoutedFlowEdge } from "../edges/RoutedEdge";
 import { keepAnchored, type Point } from "../viewport/anchor";
 import { applyMoves, type MovedNodes } from "../viewport/moves";
 import { FileFilter } from "./FileFilter";
+import { focusGraph, MAX_FOCUS_DEPTH, type Focus } from "./focus";
 import { NOTHING_HIDDEN, withoutHidden, type HiddenPaths } from "./visibility";
 import "./codebase.css";
 
-type ModuleFlowNode = Node<{ module: ModuleGraphNode; onToggle: () => void; onCollapseFolder?: () => void }, "module">;
+type ModuleFlowNode = Node<{ module: ModuleGraphNode; onToggle: () => void; onCollapseFolder?: () => void; onFocus: () => void; focused: boolean }, "module">;
 type SymbolFlowNode = Node<{ node: SymbolGraphNode; selected: boolean }, "symbol">;
-type FolderFlowNode = Node<{ folder: FolderGraphNode; onExpand: () => void }, "folder">;
+type FolderFlowNode = Node<{ folder: FolderGraphNode; onExpand: () => void; onFocus: () => void; focused: boolean }, "folder">;
+
+function NodeActions({ label, focused, onFocus, onCollapseFolder, folder }: { label: string; focused: boolean; onFocus: () => void; onCollapseFolder?: () => void; folder?: string }) {
+  return <span className="codebase-module__actions">
+    {!focused && <button type="button" className="nodrag" onClick={onFocus} aria-label={`Focus on ${label}`} title={`Focus on ${label} and its neighbours`}>◎</button>}
+    {onCollapseFolder && <button type="button" className="nodrag" onClick={onCollapseFolder}
+      aria-label={`Collapse ${folder}/ into one node`} title={`Collapse ${folder}/ into one node`}>⤒</button>}
+  </span>;
+}
 type CodebaseFlowNode = ModuleFlowNode | SymbolFlowNode | FolderFlowNode;
 
 const parentFolder = (path: string) => path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : undefined;
@@ -27,14 +36,13 @@ const GROUPINGS = [[0, "Every file"], [1, "Top-level folders"], [2, "Folders, 2 
 
 function ModuleNode({ data }: { data: ModuleFlowNode["data"] }) {
   const { module } = data;
-  return <div className={`codebase-module${module.expanded ? " codebase-module--open" : ""}`}>
+  return <div className={`codebase-module${module.expanded ? " codebase-module--open" : ""}${data.focused ? " codebase-module--focused" : ""}`}>
     <Handle type="target" position={Position.Left} isConnectable={false} />
     <button type="button" className="codebase-module__title nodrag" aria-expanded={module.expanded} onClick={data.onToggle}
       title={module.expanded ? "Collapse module" : "Show functions and classes"}>
       <span aria-hidden="true">{module.expanded ? "▾" : "▸"}</span> {module.label}
     </button>
-    {data.onCollapseFolder && <button type="button" className="codebase-module__fold nodrag" onClick={data.onCollapseFolder}
-      aria-label={`Collapse ${parentFolder(module.path)}/ into one node`} title={`Collapse ${parentFolder(module.path)}/ into one node`}>⤒</button>}
+    <NodeActions label={module.path} focused={data.focused} onFocus={data.onFocus} onCollapseFolder={data.onCollapseFolder} folder={parentFolder(module.path)} />
     {!module.expanded && <span className="codebase-module__meta">{module.symbolCount} {module.symbolCount === 1 ? "definition" : "definitions"}</span>}
     <Handle type="source" position={Position.Right} isConnectable={false} />
   </div>;
@@ -52,12 +60,13 @@ function SymbolNode({ data }: { data: SymbolFlowNode["data"] }) {
 
 function FolderNode({ data }: { data: FolderFlowNode["data"] }) {
   const { folder } = data;
-  return <div className="codebase-module codebase-folder">
+  return <div className={`codebase-module codebase-folder${data.focused ? " codebase-module--focused" : ""}`}>
     <Handle type="target" position={Position.Left} isConnectable={false} />
     <button type="button" className="codebase-module__title nodrag" aria-expanded={false} onClick={data.onExpand} title="Show the files and folders inside">
       <span aria-hidden="true">▸</span> {folder.label}
     </button>
     <span className="codebase-module__meta">{folder.moduleCount} {folder.moduleCount === 1 ? "file" : "files"}</span>
+    <NodeActions label={folder.label} focused={data.focused} onFocus={data.onFocus} />
     <Handle type="source" position={Position.Right} isConnectable={false} />
   </div>;
 }
@@ -87,7 +96,8 @@ function FitWhenAsked({ layout, refit }: { layout: CodebaseLayout; refit: Mutabl
   useLayoutEffect(() => {
     if (!refit.current) return;
     refit.current = false;
-    requestAnimationFrame(() => { void fitView({ duration: 200 }); });
+    // Don't blow a handful of nodes up to fill the screen.
+    requestAnimationFrame(() => { void fitView({ duration: 200, maxZoom: 1 }); });
   }, [layout, refit, fitView]);
   return null;
 }
@@ -106,6 +116,8 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   // Folders drawn as one node each; session only, like hiding.
   const [collapsed, setCollapsedNow] = useState<ReadonlySet<string>>(new Set());
   const [grouping, setGrouping] = useState(0);
+  const [focus, setFocusNow] = useState<Focus>();
+  const setFocus = useCallback((next: Focus | undefined) => { refit.current = true; setFocusNow(next); }, []);
   const setCollapsed = useCallback((update: (previous: ReadonlySet<string>) => ReadonlySet<string>) => { refit.current = true; setCollapsedNow(update); }, []);
   const allModules = useMemo(() => imports.data?.modules.map(m => m.path) ?? [], [imports.data]);
   const history = useSymbolNavigation(s => s.history);
@@ -113,8 +125,11 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   const showInspector = useLayoutStore(s => s.showInspector);
   const selectedId = history.at(-1);
   const visible = useMemo(() => imports.data && withoutHidden(imports.data, hidden), [imports.data, hidden]);
-  const graph = useMemo(() => visible && calls.data && index.data
+  const whole = useMemo(() => visible && calls.data && index.data
     ? projectCodebase(visible, calls.data, index.data.symbols, expanded, collapsed) : undefined, [visible, calls.data, index.data, expanded, collapsed]);
+  const graph = useMemo(() => whole && focusGraph(whole, focus), [whole, focus]);
+  // Focus only applies while its node is drawn (it may since have been hidden or folded away).
+  const focused = focus && graph !== whole ? whole?.nodes.find(n => n.id === focus.id) : undefined;
   const [layout, setLayout] = useState<{ graph: typeof graph; positions?: CodebaseLayout; error?: string }>();
   useEffect(() => {
     if (!graph) return;
@@ -150,12 +165,12 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
     if (!box) return [];
     const position = moved.get(node.id) ?? { x: box.x, y: box.y };
     const common = { id: node.id, position, width: box.width, height: box.height, connectable: false };
-    if (node.kind === "folder") return [{ ...common, type: "folder" as const, data: { folder: node, onExpand: () => expandFolder(node.path) }, style: { width: box.width, height: box.height } }];
+    if (node.kind === "folder") return [{ ...common, type: "folder" as const, data: { folder: node, onExpand: () => expandFolder(node.path), onFocus: () => setFocus({ id: node.id, depth: focus?.depth ?? 1 }), focused: node.id === focus?.id }, style: { width: box.width, height: box.height } }];
     const folder = node.kind === "module" ? parentFolder(node.path) : undefined;
     return node.kind === "module"
-      ? [{ ...common, type: "module" as const, data: { module: node, onToggle: () => { anchor.current = { id: node.id, at: position }; toggle(node.path); }, onCollapseFolder: folder === undefined ? undefined : () => collapseFolder(folder) }, style: { width: box.width, height: box.height } }]
+      ? [{ ...common, type: "module" as const, data: { module: node, onToggle: () => { anchor.current = { id: node.id, at: position }; toggle(node.path); }, onCollapseFolder: folder === undefined ? undefined : () => collapseFolder(folder), onFocus: () => setFocus({ id: node.id, depth: focus?.depth ?? 1 }), focused: node.id === focus?.id }, style: { width: box.width, height: box.height } }]
       : [{ ...common, type: "symbol" as const, parentId: node.parentId, extent: "parent" as const, data: { node, selected: node.id === selectedId } }];
-  }), [drawn, positions, moved, selectedId, toggle, expandFolder, collapseFolder]);
+  }), [drawn, positions, moved, selectedId, toggle, expandFolder, collapseFolder, focus, setFocus]);
   const parentOf = useMemo(() => new Map((drawn?.nodes ?? []).flatMap(n => n.kind === "symbol" ? [[n.id, n.parentId] as const] : [])), [drawn]);
   const edges = useMemo<RoutedFlowEdge[]>(() => (drawn?.edges ?? []).map(edge => ({
     id: edge.id, type: "routed" as const, source: edge.source, target: edge.target, zIndex: 1,
@@ -202,7 +217,16 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
           {GROUPINGS.map(([depth, label]) => <option key={depth} value={depth}>{label}</option>)}
         </select>
       </label>
-      <p className="text-zinc-400">Click a module to show its functions. Dashed lines are imports; solid lines are calls found by reading the source.</p>
+      {focused && focus && <div role="group" aria-label="Focus" className="flex items-center gap-1 rounded border border-amber-400/60 px-2 py-0.5 text-zinc-200">
+        Focus: <span className="max-w-48 truncate font-mono" title={focused.label}>{focused.label}</span>
+        <span className="text-zinc-400">within</span>
+        <button type="button" aria-label="Fewer hops" disabled={focus.depth <= 1} className="px-1 disabled:text-zinc-600" onClick={() => setFocus({ ...focus, depth: focus.depth - 1 })}>−</button>
+        <span aria-label="Hops">{focus.depth}</span>
+        <button type="button" aria-label="More hops" disabled={focus.depth >= MAX_FOCUS_DEPTH} className="px-1 disabled:text-zinc-600" onClick={() => setFocus({ ...focus, depth: focus.depth + 1 })}>+</button>
+        <span className="text-zinc-400">{focus.depth === 1 ? "hop" : "hops"}</span>
+        <button type="button" className="ml-1 text-blue-300 hover:underline" onClick={() => setFocus(undefined)}>Show all</button>
+      </div>}
+      <p className="text-zinc-400">Click a module to show its functions; ◎ focuses on it. Dashed lines are imports; solid lines are calls found by reading the source.</p>
     </div>
     <div className="flex min-h-80 flex-1 gap-2">
       {filesOpen && <FileFilter modules={allModules} hidden={hidden} onChange={setHidden} />}

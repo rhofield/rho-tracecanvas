@@ -38,8 +38,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it("shows modules without running anything, expands one and opens a function in the inspector", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><CodebaseCanvas workspaceId="w1" /></QueryClientProvider>);
-  const module = await screen.findByRole("button", { name: /a\.py/ });
-  expect(screen.getByRole("button", { name: /b\.py/ })).toBeTruthy();
+  const module = await screen.findByRole("button", { name: "a.py" });
+  expect(screen.getByRole("button", { name: "b.py" })).toBeTruthy();
   expect(module.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(module);
   fireEvent.click(await screen.findByText("run"));
@@ -47,14 +47,14 @@ it("shows modules without running anything, expands one and opens a function in 
   expect(viewport.setViewport).toHaveBeenCalledWith(expect.objectContaining({ zoom: 0.5 }));
   expect(viewport.fitView).not.toHaveBeenCalled();
   expect(useSymbolNavigation.getState().history).toEqual(["py:a.py::run"]);
-  fireEvent.click(screen.getByRole("button", { name: /a\.py/ }));
+  fireEvent.click(screen.getByRole("button", { name: "a.py" }));
   await vi.waitFor(() => expect(screen.queryByText("run")).toBeNull());
 });
 
 it("hides files and folders from the canvas for the session", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><CodebaseCanvas workspaceId="w1" /></QueryClientProvider>);
-  await screen.findByRole("button", { name: /a\.py/ });
+  await screen.findByRole("button", { name: "a.py" });
   fireEvent.click(screen.getByRole("button", { name: "Files" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Show b.py" }));
   await vi.waitFor(() => expect(screen.queryByTestId("module:b.py")).toBeNull());
@@ -79,7 +79,7 @@ it("groups folders into one node each and opens them on click", async () => {
   render(<QueryClientProvider client={client}><CodebaseCanvas workspaceId="w1" /></QueryClientProvider>);
   await screen.findByTestId("module:pkg/y.py");
   fireEvent.change(screen.getByRole("combobox", { name: "Group" }), { target: { value: "1" } });
-  const folder = await screen.findByRole("button", { name: /pkg\// });
+  const folder = await screen.findByRole("button", { name: "pkg/" });
   expect(screen.getByText("2 files")).toBeTruthy();
   expect(screen.queryByTestId("module:pkg/y.py")).toBeNull();
   fireEvent.click(folder);
@@ -88,4 +88,26 @@ it("groups folders into one node each and opens them on click", async () => {
   expect(screen.getByTestId("folder:pkg/sub")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Collapse pkg/ into one node" }));
   expect(await screen.findByTestId("folder:pkg")).toBeTruthy();
+});
+
+it("focuses on a module and its neighbours, widening by hops", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const body = url.endsWith("/imports")
+      ? { modules: ["a.py", "b.py", "c.py", "d.py"].map(path => ({ path, moduleId: path, symbolCount: 0 })),
+        imports: [{ sourcePath: "a.py", targetPath: "b.py", line: 1 }, { sourcePath: "b.py", targetPath: "c.py", line: 1 }] }
+      : url.endsWith("/calls") ? [] : { symbols: [], failures: [] };
+    return new Response(JSON.stringify(body), { status: 200 });
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><CodebaseCanvas workspaceId="w1" /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Focus on a.py" }));
+  await vi.waitFor(() => expect(screen.queryByTestId("module:c.py")).toBeNull());
+  expect(screen.getByTestId("module:b.py")).toBeTruthy();
+  expect(screen.queryByTestId("module:d.py")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "More hops" }));
+  expect(await screen.findByTestId("module:c.py")).toBeTruthy();
+  expect(screen.queryByTestId("module:d.py")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+  expect(await screen.findByTestId("module:d.py")).toBeTruthy();
+  expect(screen.queryByRole("group", { name: "Focus" })).toBeNull();
 });
