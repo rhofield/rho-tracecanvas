@@ -6,7 +6,7 @@ import { useStaticIndex } from "../../api/symbols";
 import { useSymbolNavigation } from "../../stores/symbolNavigation";
 import { useLayoutStore } from "../../stores/layout";
 import { ViewportTools } from "../ViewportTools";
-import { projectCodebase, type ModuleGraphNode, type SymbolGraphNode } from "./codebaseGraph";
+import { foldersAtDepth, projectCodebase, type FolderGraphNode, type ModuleGraphNode, type SymbolGraphNode } from "./codebaseGraph";
 import { layoutCodebase, type CodebaseLayout } from "./layout";
 import { RoutedEdge, type RoutedFlowEdge } from "../edges/RoutedEdge";
 import { keepAnchored, type Point } from "../viewport/anchor";
@@ -15,8 +15,15 @@ import { FileFilter } from "./FileFilter";
 import { NOTHING_HIDDEN, withoutHidden, type HiddenPaths } from "./visibility";
 import "./codebase.css";
 
-type ModuleFlowNode = Node<{ module: ModuleGraphNode; onToggle: () => void }, "module">;
+type ModuleFlowNode = Node<{ module: ModuleGraphNode; onToggle: () => void; onCollapseFolder?: () => void }, "module">;
 type SymbolFlowNode = Node<{ node: SymbolGraphNode; selected: boolean }, "symbol">;
+type FolderFlowNode = Node<{ folder: FolderGraphNode; onExpand: () => void }, "folder">;
+type CodebaseFlowNode = ModuleFlowNode | SymbolFlowNode | FolderFlowNode;
+
+const parentFolder = (path: string) => path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : undefined;
+
+/** How deep to group modules into folder nodes; 0 draws every module. */
+const GROUPINGS = [[0, "Every file"], [1, "Top-level folders"], [2, "Folders, 2 levels"], [3, "Folders, 3 levels"]] as const;
 
 function ModuleNode({ data }: { data: ModuleFlowNode["data"] }) {
   const { module } = data;
@@ -26,6 +33,8 @@ function ModuleNode({ data }: { data: ModuleFlowNode["data"] }) {
       title={module.expanded ? "Collapse module" : "Show functions and classes"}>
       <span aria-hidden="true">{module.expanded ? "▾" : "▸"}</span> {module.label}
     </button>
+    {data.onCollapseFolder && <button type="button" className="codebase-module__fold nodrag" onClick={data.onCollapseFolder}
+      aria-label={`Collapse ${parentFolder(module.path)}/ into one node`} title={`Collapse ${parentFolder(module.path)}/ into one node`}>⤒</button>}
     {!module.expanded && <span className="codebase-module__meta">{module.symbolCount} {module.symbolCount === 1 ? "definition" : "definitions"}</span>}
     <Handle type="source" position={Position.Right} isConnectable={false} />
   </div>;
@@ -41,7 +50,19 @@ function SymbolNode({ data }: { data: SymbolFlowNode["data"] }) {
   </div>;
 }
 
-const nodeTypes = { module: ModuleNode, symbol: SymbolNode };
+function FolderNode({ data }: { data: FolderFlowNode["data"] }) {
+  const { folder } = data;
+  return <div className="codebase-module codebase-folder">
+    <Handle type="target" position={Position.Left} isConnectable={false} />
+    <button type="button" className="codebase-module__title nodrag" aria-expanded={false} onClick={data.onExpand} title="Show the files and folders inside">
+      <span aria-hidden="true">▸</span> {folder.label}
+    </button>
+    <span className="codebase-module__meta">{folder.moduleCount} {folder.moduleCount === 1 ? "file" : "files"}</span>
+    <Handle type="source" position={Position.Right} isConnectable={false} />
+  </div>;
+}
+
+const nodeTypes = { module: ModuleNode, symbol: SymbolNode, folder: FolderNode };
 const edgeTypes = { routed: RoutedEdge };
 const NO_MOVES: MovedNodes = new Map();
 
@@ -82,13 +103,18 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   const refit = useRef(false);
   const setHidden = useCallback((next: HiddenPaths) => { refit.current = true; setHiddenNow(next); }, []);
   const [filesOpen, setFilesOpen] = useState(false);
+  // Folders drawn as one node each; session only, like hiding.
+  const [collapsed, setCollapsedNow] = useState<ReadonlySet<string>>(new Set());
+  const [grouping, setGrouping] = useState(0);
+  const setCollapsed = useCallback((update: (previous: ReadonlySet<string>) => ReadonlySet<string>) => { refit.current = true; setCollapsedNow(update); }, []);
   const allModules = useMemo(() => imports.data?.modules.map(m => m.path) ?? [], [imports.data]);
   const history = useSymbolNavigation(s => s.history);
   const openSymbol = useSymbolNavigation(s => s.open);
   const showInspector = useLayoutStore(s => s.showInspector);
   const selectedId = history.at(-1);
-  const graph = useMemo(() => imports.data && calls.data && index.data
-    ? projectCodebase(withoutHidden(imports.data, hidden), calls.data, index.data.symbols, expanded) : undefined, [imports.data, calls.data, index.data, expanded, hidden]);
+  const visible = useMemo(() => imports.data && withoutHidden(imports.data, hidden), [imports.data, hidden]);
+  const graph = useMemo(() => visible && calls.data && index.data
+    ? projectCodebase(visible, calls.data, index.data.symbols, expanded, collapsed) : undefined, [visible, calls.data, index.data, expanded, collapsed]);
   const [layout, setLayout] = useState<{ graph: typeof graph; positions?: CodebaseLayout; error?: string }>();
   useEffect(() => {
     if (!graph) return;
@@ -110,15 +136,26 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
     if (next.has(path)) next.delete(path); else next.add(path);
     return next;
   }), []);
-  const nodes = useMemo<(ModuleFlowNode | SymbolFlowNode)[]>(() => !drawn || !positions ? [] : drawn.nodes.flatMap((node): (ModuleFlowNode | SymbolFlowNode)[] => {
+  // Opening a folder shows what is directly inside it, with its own subfolders still grouped.
+  const expandFolder = useCallback((folder: string) => setCollapsed(previous => {
+    const next = new Set(previous);
+    next.delete(folder);
+    for (const sub of foldersAtDepth((visible?.modules ?? []).map(m => m.path).filter(p => p.startsWith(`${folder}/`)), folder.split("/").length + 1)) next.add(sub);
+    return next;
+  }), [setCollapsed, visible]);
+  const collapseFolder = useCallback((folder: string) => setCollapsed(previous =>
+    new Set([...previous].filter(f => !f.startsWith(`${folder}/`)).concat(folder))), [setCollapsed]);
+  const nodes = useMemo<CodebaseFlowNode[]>(() => !drawn || !positions ? [] : drawn.nodes.flatMap((node): CodebaseFlowNode[] => {
     const box = positions.boxes.get(node.id);
     if (!box) return [];
     const position = moved.get(node.id) ?? { x: box.x, y: box.y };
     const common = { id: node.id, position, width: box.width, height: box.height, connectable: false };
+    if (node.kind === "folder") return [{ ...common, type: "folder" as const, data: { folder: node, onExpand: () => expandFolder(node.path) }, style: { width: box.width, height: box.height } }];
+    const folder = node.kind === "module" ? parentFolder(node.path) : undefined;
     return node.kind === "module"
-      ? [{ ...common, type: "module" as const, data: { module: node, onToggle: () => { anchor.current = { id: node.id, at: position }; toggle(node.path); } }, style: { width: box.width, height: box.height } }]
+      ? [{ ...common, type: "module" as const, data: { module: node, onToggle: () => { anchor.current = { id: node.id, at: position }; toggle(node.path); }, onCollapseFolder: folder === undefined ? undefined : () => collapseFolder(folder) }, style: { width: box.width, height: box.height } }]
       : [{ ...common, type: "symbol" as const, parentId: node.parentId, extent: "parent" as const, data: { node, selected: node.id === selectedId } }];
-  }), [drawn, positions, moved, selectedId, toggle]);
+  }), [drawn, positions, moved, selectedId, toggle, expandFolder, collapseFolder]);
   const parentOf = useMemo(() => new Map((drawn?.nodes ?? []).flatMap(n => n.kind === "symbol" ? [[n.id, n.parentId] as const] : [])), [drawn]);
   const edges = useMemo<RoutedFlowEdge[]>(() => (drawn?.edges ?? []).map(edge => ({
     id: edge.id, type: "routed" as const, source: edge.source, target: edge.target, zIndex: 1,
@@ -126,8 +163,8 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
     data: { route: [edge.source, edge.target].some(id => moved.has(id) || moved.has(parentOf.get(id) ?? "")) ? undefined : positions?.routes.get(edge.id) },
     className: `codebase-edge codebase-edge--${edge.kind}`,
     markerEnd: { type: MarkerType.ArrowClosed },
-    label: edge.kind === "call" && edge.count > 1 ? `×${edge.count}` : undefined,
-    ariaLabel: edge.kind === "import" ? `${edge.source} imports ${edge.target}` : `${edge.source} calls ${edge.target} (statically inferred)`,
+    label: edge.count > 1 ? `×${edge.count}` : undefined,
+    ariaLabel: edge.kind === "import" ? `${edge.source} imports ${edge.target}${edge.count > 1 ? ` (${edge.count} imports)` : ""}` : `${edge.source} calls ${edge.target} (statically inferred)`,
   })), [drawn, positions, moved, parentOf]);
 
   if (!workspaceId) return <p>Open a workspace to see its codebase.</p>;
@@ -135,7 +172,7 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
   if (failed) return <p role="alert" className="text-red-400">{failed.message}</p>;
   if (!graph) return <p role="status">Reading the codebase…</p>;
   if (allModules.length === 0) return <p>No Python modules found.</p>;
-  const hiding = allModules.length - graph.nodes.filter(n => n.kind === "module").length;
+  const hiding = allModules.length - (visible?.modules.length ?? 0);
   let canvas: React.ReactNode;
   if (graph.nodes.length === 0) canvas = <p role="status">Every file is hidden. Tick some in the file list to show them.</p>;
   else if (layout && layout.graph === graph && layout.error) canvas = <p role="alert">Unable to arrange the codebase: {layout.error}</p>;
@@ -156,6 +193,15 @@ export function CodebaseCanvas({ workspaceId }: { workspaceId?: string }) {
         className={`rounded border px-2 py-0.5 ${filesOpen ? "border-blue-400 text-zinc-100" : "border-zinc-700 text-zinc-300 hover:bg-zinc-800"}`}>
         Files{hiding > 0 ? ` (${hiding} hidden)` : ""}
       </button>
+      <label className="flex items-center gap-1 text-zinc-400">Group
+        <select value={grouping} className="rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 text-zinc-200" onChange={event => {
+          const depth = Number(event.target.value);
+          setGrouping(depth);
+          setCollapsed(() => depth === 0 ? new Set() : foldersAtDepth((visible?.modules ?? []).map(m => m.path), depth));
+        }}>
+          {GROUPINGS.map(([depth, label]) => <option key={depth} value={depth}>{label}</option>)}
+        </select>
+      </label>
       <p className="text-zinc-400">Click a module to show its functions. Dashed lines are imports; solid lines are calls found by reading the source.</p>
     </div>
     <div className="flex min-h-80 flex-1 gap-2">
