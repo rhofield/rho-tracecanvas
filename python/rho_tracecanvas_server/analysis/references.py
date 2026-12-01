@@ -46,7 +46,15 @@ def module_name(path: str) -> str:
 
 
 class _ModuleTable:
-    """Maps importable module names to workspace files, trying ``src/`` layouts too."""
+    """Maps importable module names to workspace files.
+
+    A file is importable by its path from the workspace root, from ``src/``,
+    and from its package's source root: the nearest folder above it with no
+    ``__init__.py``. So ``python/pkg/app.py``, inside package ``pkg``, is also
+    ``pkg.app``. Loose modules outside any package only get their path name,
+    so ``scripts/json.py`` never shadows ``import json``. When two files claim
+    the same source-root name, the name is left to neither.
+    """
 
     def __init__(self, paths: list[str]) -> None:
         self.files: dict[str, str] = {}
@@ -55,6 +63,22 @@ class _ModuleTable:
             self.files.setdefault(name, path)
             if name.startswith("src."):
                 self.files.setdefault(name.removeprefix("src."), path)
+        packages = {p.rsplit("/", 1)[0] for p in paths if p.endswith("/__init__.py")}
+        rooted: dict[str, str | None] = {}
+        for path in paths:
+            parts = path.split("/")
+            folders = parts[:-1]
+            # Climb while the folder is a package; what's left above is the source root.
+            depth = len(folders)
+            while depth > 0 and "/".join(folders[:depth]) in packages:
+                depth -= 1
+            if depth == 0 or depth == len(folders):
+                continue  # Already importable from the root, or not inside a package.
+            name = module_name("/".join(parts[depth:]))
+            rooted[name] = None if name in rooted and rooted[name] != path else path
+        for name, path in rooted.items():
+            if path is not None:
+                self.files.setdefault(name, path)
 
     def resolve(self, name: str, importer: str, level: int) -> str | None:
         if level:

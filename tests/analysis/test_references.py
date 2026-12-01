@@ -1,6 +1,7 @@
 import textwrap
 from pathlib import Path
 
+from rho_tracecanvas_server.analysis.references import find_imports
 from rho_tracecanvas_server.analysis.symbols import build_index
 
 
@@ -8,6 +9,10 @@ def _write(root: Path, rel: str, text: str) -> None:
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(textwrap.dedent(text))
+
+
+def _sources(root: Path) -> dict[str, str]:
+    return {p.relative_to(root).as_posix(): p.read_text() for p in root.rglob("*.py")}
 
 
 def _pairs(index, symbol_id):  # type: ignore[no-untyped-def]
@@ -91,6 +96,33 @@ def test_src_layout_imports_resolve(tmp_path: Path) -> None:
     assert [r.caller_id for r in index.callers_of("py:src/lib/util.py::helper")] == [
         "py:tests/test_util.py::test_it"
     ]
+
+
+def test_package_under_a_non_src_root_resolves(tmp_path: Path) -> None:
+    _write(tmp_path, "python/pkg/__init__.py", "")
+    _write(tmp_path, "python/pkg/util.py", "def helper():\n    pass\n")
+    _write(
+        tmp_path, "python/pkg/app.py", "from pkg.util import helper\n\n\ndef run():\n    helper()\n"
+    )
+    _write(tmp_path, "tests/test_app.py", "import pkg.app\n\n\ndef test_it():\n    pkg.app.run()\n")
+    index = build_index(tmp_path)
+    assert [r.caller_id for r in index.callers_of("py:python/pkg/util.py::helper")] == [
+        "py:python/pkg/app.py::run"
+    ]
+    imports = {(i.source_path, i.target_path) for i in find_imports(index, _sources(tmp_path))}
+    assert ("python/pkg/app.py", "python/pkg/util.py") in imports
+    assert ("tests/test_app.py", "python/pkg/app.py") in imports
+
+
+def test_loose_modules_and_clashing_packages_do_not_resolve_by_root(tmp_path: Path) -> None:
+    # A loose script named like the stdlib must not capture ``import json``.
+    _write(tmp_path, "scripts/json.py", "")
+    # Two packages named ``pkg`` under different roots: ambiguous, so neither wins.
+    _write(tmp_path, "a/pkg/__init__.py", "")
+    _write(tmp_path, "b/pkg/__init__.py", "")
+    _write(tmp_path, "main.py", "import json\nimport pkg\n")
+    index = build_index(tmp_path)
+    assert find_imports(index, _sources(tmp_path)) == []
 
 
 def test_resolves_inherited_super_typed_and_class_calls(tmp_path: Path) -> None:
