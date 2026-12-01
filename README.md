@@ -46,7 +46,7 @@ To build from source instead, make a wheel that contains the server, the recorde
 
 ```bash
 npm install && npm run package          # builds apps/web/dist, then dist/rho_tracecanvas-*.whl
-uv tool install dist/rho_tracecanvas-0.1.1-py3-none-any.whl   # or: pipx install dist/rho_tracecanvas-*.whl
+uv tool install dist/rho_tracecanvas-0.2.0-py3-none-any.whl   # or: pipx install dist/rho_tracecanvas-*.whl
 ```
 
 Then, in any Python project:
